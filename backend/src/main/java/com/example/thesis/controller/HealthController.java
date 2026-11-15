@@ -30,7 +30,7 @@ public class HealthController {
         data.put("status", "UP");
         data.put("database", "UP");
         data.put("userCount", userCount);
-        data.put("phase", "v1.0-final");
+        data.put("phase", "v1.1-thesis-defense");
         data.put("timestamp", OffsetDateTime.now().toString());
         return ApiResponse.ok(data);
     }

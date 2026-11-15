@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const DEBUG = 'http://127.0.0.1:9222'
-const APP = 'http://127.0.0.1:5173'
+const APP = 'http://localhost:5173'
 const OUT = fileURLToPath(new URL('../docs/screenshots', import.meta.url))
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -146,15 +146,55 @@ await evaluate(`
   })()
 `, true)
 
+async function clickTab(label) {
+  const clicked = await evaluate(`(() => {
+    const tab = [...document.querySelectorAll('.el-tabs__item')]
+      .find((item) => item.textContent.includes('${label}'))
+    if (!tab) return 'missing'
+    tab.click()
+    return tab.textContent.trim()
+  })()`)
+  console.log(`tab ${label} -> ${clicked}`)
+  await sleep(800)
+}
+
 await evaluate('localStorage.clear(); true')
 await navigate(`${APP}/login`, 1200)
 await loginAndGo('stu001', '/student')
 await capture('week6-student-complete.png')
+await clickTab('论文稿件')
+await capture('v11-student-thesis.png')
+await clickTab('答辩申请')
+await capture('v11-student-defense.png')
 
 await evaluate('localStorage.clear(); true')
 await navigate(`${APP}/login`, 1200)
 await loginAndGo('tea001', '/advisor')
 await capture('week5-advisor-overview.png')
+await evaluate(`(() => {
+  const button = [...document.querySelectorAll('button')]
+    .find((item) => item.textContent.includes('查看详情'))
+  if (button) button.click()
+  return Boolean(button)
+})()`)
+await sleep(1200)
+
+async function scrollDrawerTo(label) {
+  const found = await evaluate(`(() => {
+    const heading = [...document.querySelectorAll('.el-divider__text')]
+      .find((item) => item.textContent.includes('${label}'))
+    if (!heading) return 'missing'
+    heading.scrollIntoView({ block: 'start' })
+    return heading.textContent.trim()
+  })()`)
+  console.log(`drawer ${label} -> ${found}`)
+  await sleep(600)
+}
+
+await scrollDrawerTo('论文稿件')
+await capture('v11-advisor-thesis.png')
+await scrollDrawerTo('答辩申请')
+await capture('v11-advisor-defense.png')
 
 console.log(`runtime errors: ${errors.length}`)
 if (errors.length) console.log(errors.join('\n'))

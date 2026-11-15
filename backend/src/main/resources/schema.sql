@@ -13,10 +13,24 @@ CREATE TABLE IF NOT EXISTS project (
     title VARCHAR(200) NOT NULL,
     student_id BIGINT NOT NULL,
     advisor_id BIGINT NOT NULL,
+    major VARCHAR(100),
+    research_direction VARCHAR(100),
+    topic_source VARCHAR(50),
+    keywords VARCHAR(200),
+    description VARCHAR(1000),
+    thesis_type VARCHAR(20),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_project_student FOREIGN KEY (student_id) REFERENCES sys_user (id),
     CONSTRAINT fk_project_advisor FOREIGN KEY (advisor_id) REFERENCES sys_user (id)
 );
+
+-- v1.1：补充论文管理所需的课题信息
+ALTER TABLE project ADD COLUMN IF NOT EXISTS major VARCHAR(100);
+ALTER TABLE project ADD COLUMN IF NOT EXISTS research_direction VARCHAR(100);
+ALTER TABLE project ADD COLUMN IF NOT EXISTS topic_source VARCHAR(50);
+ALTER TABLE project ADD COLUMN IF NOT EXISTS keywords VARCHAR(200);
+ALTER TABLE project ADD COLUMN IF NOT EXISTS description VARCHAR(1000);
+ALTER TABLE project ADD COLUMN IF NOT EXISTS thesis_type VARCHAR(20);
 
 CREATE TABLE IF NOT EXISTS artifact (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -82,4 +96,48 @@ CREATE TABLE IF NOT EXISTS repo_binding (
     sync_status VARCHAR(20) NOT NULL DEFAULT 'NOT_SYNCED',
     CONSTRAINT uk_repo_binding_project UNIQUE (project_id),
     CONSTRAINT fk_repo_binding_project FOREIGN KEY (project_id) REFERENCES project (id)
+);
+
+-- 论文稿件：按版本追加，保留导师审阅意见与查重率
+CREATE TABLE IF NOT EXISTS thesis_draft (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    version_no INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    file_path VARCHAR(255) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    note VARCHAR(1000),
+    similarity_rate INT,
+    status VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+    advisor_comment VARCHAR(1000),
+    score INT,
+    final_flag BOOLEAN NOT NULL DEFAULT FALSE,
+    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP,
+    CONSTRAINT fk_thesis_draft_project FOREIGN KEY (project_id) REFERENCES project (id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_thesis_draft_project_version
+    ON thesis_draft (project_id, version_no);
+
+-- 答辩申请：每名学生一条，记录资格审查、答辩安排与成绩
+CREATE TABLE IF NOT EXISTS defense_application (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    thesis_draft_id BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+    application_note VARCHAR(1000),
+    advisor_comment VARCHAR(1000),
+    defense_date TIMESTAMP,
+    location VARCHAR(100),
+    committee VARCHAR(200),
+    score INT,
+    result VARCHAR(20),
+    result_comment VARCHAR(1000),
+    applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    CONSTRAINT uk_defense_project UNIQUE (project_id),
+    CONSTRAINT fk_defense_project FOREIGN KEY (project_id) REFERENCES project (id),
+    CONSTRAINT fk_defense_draft FOREIGN KEY (thesis_draft_id) REFERENCES thesis_draft (id)
 );

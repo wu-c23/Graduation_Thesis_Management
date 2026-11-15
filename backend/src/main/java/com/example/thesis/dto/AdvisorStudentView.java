@@ -15,6 +15,14 @@ public record AdvisorStudentView(
         String currentStepStatus,
         long pendingCount,
         LocalDateTime lastActiveAt,
-        List<StepStatus> steps
+        List<StepStatus> steps,
+        String thesisStatus,
+        String thesisStatusLabel,
+        Integer latestThesisVersion,
+        Integer similarityRate,
+        boolean thesisFinalized,
+        String defenseStatus,
+        String defenseStatusLabel,
+        Integer defenseScore
 ) {
 }

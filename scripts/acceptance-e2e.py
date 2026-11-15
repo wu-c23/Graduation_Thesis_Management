@@ -1,6 +1,6 @@
-# 用途：对正在运行的后端执行端到端验收，共 42 项检查。
+# 用途：对正在运行的后端执行端到端验收，检查项数量由脚本自动汇总。
 # 前置：使用全新 H2 数据库启动后端（种子账号 stu001 / stu002 / tea001），
-#       脚本会真实写入材料、周报、仓库与测试报告，请勿在演示库上重复执行。
+#       脚本会真实写入材料、周报、仓库、测试报告、论文稿件与答辩记录，请勿在演示库上重复执行。
 # 运行：python scripts/acceptance-e2e.py
 import json
 import urllib.error
@@ -71,6 +71,56 @@ def review_artifact(token, artifact_id, status, feedback='', score=90):
                       'application/json')
     assert code == 200, data
     return data
+
+
+def multipart_upload(token, path, fields, filename, content):
+    boundary = '----w5' + uuid.uuid4().hex
+    parts = []
+    for key, value in fields.items():
+        parts.extend([
+            ('--' + boundary + '\r\n').encode(),
+            f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode(),
+            str(value).encode() + b'\r\n'
+        ])
+    parts.extend([
+        ('--' + boundary + '\r\n').encode(),
+        (f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n').encode(),
+        b'Content-Type: application/octet-stream\r\n\r\n' + content + b'\r\n',
+        ('--' + boundary + '--\r\n').encode()
+    ])
+    return call('POST', path, token, b''.join(parts),
+                'multipart/form-data; boundary=' + boundary)
+
+
+def thesis_upload(token, title, similarity_rate, filename, content=b'thesis body'):
+    code, body = multipart_upload(token, '/student/thesis-drafts', {
+        'title': title,
+        'note': '端到端验收版本',
+        'similarityRate': similarity_rate
+    }, filename, content)
+    return code, body
+
+
+def thesis_review(token, draft_id, status, comment='', score=None):
+    payload = {'status': status, 'comment': comment}
+    if score is not None:
+        payload['score'] = score
+    return call('POST', f'/advisor/thesis-drafts/{draft_id}/review', token,
+                json.dumps(payload).encode(), 'application/json')
+
+
+def defense_apply(token, note):
+    return call('POST', '/student/defense-application', token,
+                json.dumps({'applicationNote': note}).encode(), 'application/json')
+
+
+def download(token, path):
+    req = urllib.request.Request(BASE + path, headers={'Authorization': 'Bearer ' + token})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
 
 
 def weekly(token, week_no, content):
@@ -220,6 +270,102 @@ check('导师详情含 2 篇周报', len(detail['weeklyReports']) == 2)
 check('导师详情含仓库与测试报告', detail['repoBinding']['commitCount'] == 42
       and len(detail['artifacts']) == 5)
 check('导师详情六步完成', detail['completedStepCount'] == 6)
+
+# 9. 论文课题信息与论文稿件版本化管理
+state = project(stu)
+check('课题信息包含专业与研究方向', state['projectInfo']['major'] == '软件工程'
+      and bool(state['projectInfo']['researchDirection']))
+check('初始论文状态为未提交', state['thesisSummary']['status'] == 'NOT_STARTED'
+      and state['thesisDrafts'] == [])
+
+code, body = defense_apply(stu, '提前申请')
+check('论文未定稿时答辩申请被拒绝', code == 400
+      and '论文定稿通过后才能申请答辩' in body['message'], body.get('message'))
+
+code, body = thesis_upload(stu, '基于 Spring Boot 的图书管理系统设计与实现', 25, '论文初稿.pdf')
+check('论文初稿提交成功', code == 200 and body['data']['versionNo'] == 1
+      and body['data']['status'] == 'SUBMITTED', body if code != 200 else '')
+thesis_id = body['data']['id']
+check('论文提交后摘要为待审阅', project(stu)['thesisSummary']['status'] == 'IN_REVIEW')
+code, body = thesis_upload(stu, '重复提交', 20, '重复.pdf')
+check('待审阅期间不可重复提交论文', code == 400 and '请勿重复提交' in body['message'])
+
+overview_thesis = overview(tea)
+check('总览统计待审论文为 1', overview_thesis['pendingThesisCount'] == 1)
+check('总览显示学生论文状态', overview_thesis['students'][0]['thesisStatus'] == 'IN_REVIEW')
+
+code, body = thesis_review(tea, thesis_id, 'RETURNED')
+check('论文退回必须填写意见', code == 400 and '必须填写审阅意见' in body['message'])
+code, body = thesis_review(tea, thesis_id, 'RETURNED', '请补充系统测试章节。')
+check('论文退回成功', code == 200 and body['data']['status'] == 'RETURNED')
+
+code, body = thesis_upload(stu, '基于 Spring Boot 的图书管理系统设计与实现', 12, '论文二稿.pdf')
+check('论文退回后可提交第二版', code == 200 and body['data']['versionNo'] == 2)
+thesis_v2_id = body['data']['id']
+code, body = thesis_review(tea, thesis_v2_id, 'APPROVED', '结构完整，同意定稿。', 92)
+check('论文审阅通过并评分', code == 200 and body['data']['status'] == 'APPROVED'
+      and body['data']['score'] == 92)
+
+code, body = call('POST', f'/student/thesis-drafts/{thesis_v2_id}/finalize', stu)
+check('论文定稿成功', code == 200 and body['data']['finalized'] is True)
+state = project(stu)
+check('论文摘要变为已定稿', state['thesisSummary']['status'] == 'FINALIZED'
+      and state['thesisSummary']['finalVersion'] == 2)
+check('定稿查重率保存正确', state['thesisSummary']['finalSimilarityRate'] == 12)
+
+overview_finalized = overview(tea)
+check('总览统计论文定稿人数', overview_finalized['thesisFinalizedCount'] == 1
+      and overview_finalized['pendingThesisCount'] == 0)
+
+# 10. 答辩申请、资格审查、论文锁定与结果录入
+code, body = defense_apply(stu, '论文已定稿，申请答辩。')
+check('论文定稿后答辩申请成功', code == 200 and body['data']['status'] == 'SUBMITTED'
+      and body['data']['thesisVersionNo'] == 2, body if code != 200 else '')
+application_id = body['data']['id']
+code, body = defense_apply(stu, '重复申请')
+check('待审核答辩申请不可重复提交', code == 400 and '请勿重复提交' in body['message'])
+check('总览统计待审答辩为 1', overview(tea)['pendingDefenseCount'] == 1)
+
+code, body = call('POST', f'/advisor/defense-applications/{application_id}/review', tea,
+                  json.dumps({'status': 'APPROVED', 'comment': '资格审查通过。'}).encode(),
+                  'application/json')
+check('答辩资格审查通过', code == 200 and body['data']['status'] == 'APPROVED')
+
+code, body = thesis_upload(stu, '锁定后提交', 10, '锁定.pdf')
+check('资格审查通过后论文锁定', code == 400 and '论文稿件已锁定' in body['message'])
+
+code, body = call('POST', f'/advisor/defense-applications/{application_id}/result', tea,
+                  json.dumps({
+                      'defenseDate': '2026-06-01T09:00:00',
+                      'location': '软件学院 301',
+                      'committee': '王老师（组长）、李老师、张老师',
+                      'score': 90,
+                      'result': 'PASS',
+                      'comment': '答辩表现良好，同意通过。'
+                  }).encode(), 'application/json')
+check('答辩结果录入成功', code == 200 and body['data']['status'] == 'COMPLETED'
+      and body['data']['result'] == 'PASS' and body['data']['score'] == 90)
+
+state = project(stu)
+check('学生可查看答辩安排与结果', state['defenseApplication']['status'] == 'COMPLETED'
+      and state['defenseApplication']['location'] == '软件学院 301')
+overview_done = overview(tea)
+check('总览答辩完成统计正确', overview_done['defenseCompletedCount'] == 1
+      and overview_done['pendingDefenseCount'] == 0)
+check('总览学生答辩状态为已完成', overview_done['students'][0]['defenseStatus'] == 'COMPLETED'
+      and overview_done['students'][0]['defenseScore'] == 90)
+
+code, content = download(stu, f'/files/thesis/{thesis_v2_id}')
+check('学生可下载本人论文稿件', code == 200 and content == b'thesis body')
+stu2 = call('POST', '/auth/login', body=json.dumps({
+    'username': 'stu002', 'password': '123456'
+}).encode(), content_type='application/json')[1]['data']['token']
+code, _ = download(stu2, f'/files/thesis/{thesis_v2_id}')
+check('其他学生不能下载论文稿件', code == 403)
+
+detail = call('GET', '/advisor/students/1', tea)[1]['data']
+check('导师详情含论文与答辩记录', len(detail['thesisDrafts']) == 2
+      and detail['defenseApplication']['status'] == 'COMPLETED')
 
 print()
 print(f'{sum(1 for _, ok, _ in checks if ok)}/{len(checks)} checks passed')

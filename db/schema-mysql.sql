@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS project (
     title VARCHAR(200) NOT NULL,
     student_id BIGINT NOT NULL,
     advisor_id BIGINT NOT NULL,
+    major VARCHAR(100) NULL,
+    research_direction VARCHAR(100) NULL,
+    topic_source VARCHAR(50) NULL,
+    keywords VARCHAR(200) NULL,
+    description VARCHAR(1000) NULL,
+    thesis_type VARCHAR(20) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_project_student FOREIGN KEY (student_id) REFERENCES sys_user (id),
     CONSTRAINT fk_project_advisor FOREIGN KEY (advisor_id) REFERENCES sys_user (id)
@@ -81,4 +87,44 @@ CREATE TABLE IF NOT EXISTS repo_binding (
     sync_status VARCHAR(20) NOT NULL DEFAULT 'NOT_SYNCED',
     UNIQUE KEY uk_repo_binding_project (project_id),
     CONSTRAINT fk_repo_binding_project FOREIGN KEY (project_id) REFERENCES project (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS thesis_draft (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    version_no INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    file_path VARCHAR(255) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    note VARCHAR(1000) NULL,
+    similarity_rate INT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+    advisor_comment VARCHAR(1000) NULL,
+    score INT NULL,
+    final_flag TINYINT(1) NOT NULL DEFAULT 0,
+    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP NULL,
+    UNIQUE KEY uk_thesis_draft_project_version (project_id, version_no),
+    CONSTRAINT fk_thesis_draft_project FOREIGN KEY (project_id) REFERENCES project (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS defense_application (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    thesis_draft_id BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED',
+    application_note VARCHAR(1000) NULL,
+    advisor_comment VARCHAR(1000) NULL,
+    defense_date TIMESTAMP NULL,
+    location VARCHAR(100) NULL,
+    committee VARCHAR(200) NULL,
+    score INT NULL,
+    result VARCHAR(20) NULL,
+    result_comment VARCHAR(1000) NULL,
+    applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TIMESTAMP NULL,
+    completed_at TIMESTAMP NULL,
+    UNIQUE KEY uk_defense_project (project_id),
+    CONSTRAINT fk_defense_project FOREIGN KEY (project_id) REFERENCES project (id),
+    CONSTRAINT fk_defense_draft FOREIGN KEY (thesis_draft_id) REFERENCES thesis_draft (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

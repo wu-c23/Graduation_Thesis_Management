@@ -29,7 +29,7 @@
       type="info"
       :closable="false"
       show-icon
-      title="六步全链路已完成：周报、代码仓库、测试报告与导师审核均接入真实数据，进度按连续完成前缀自动计算。"
+      title="覆盖论文全周期：过程材料六步、论文稿件版本化审阅与定稿、答辩申请与结果录入均接入真实数据。"
     />
 
     <template v-if="project">
@@ -54,6 +54,25 @@
           </el-tag>
           <span class="muted">进度由材料与评审记录实时计算，重新提交材料后对应步骤会回到审核中。</span>
         </div>
+      </el-card>
+
+      <el-card class="section-card" shadow="never">
+        <template #header>
+          <div class="card-title">
+            论文课题信息
+            <span class="muted">选题信息与论文类型</span>
+          </div>
+        </template>
+        <el-descriptions :column="3" border size="small" class="project-info">
+          <el-descriptions-item label="专业">{{ projectInfo?.major || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="研究方向">{{ projectInfo?.researchDirection || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="课题来源">{{ projectInfo?.topicSource || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="论文类型">{{ projectInfo?.thesisType || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="关键词" :span="2">{{ projectInfo?.keywords || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="课题简介" :span="3">
+            {{ projectInfo?.description || '—' }}
+          </el-descriptions-item>
+        </el-descriptions>
       </el-card>
 
       <el-card class="section-card" shadow="never">
@@ -450,6 +469,172 @@
               测试报告复用材料审核流程；最新一份报告通过后，第六步完成。
             </p>
           </el-tab-pane>
+
+          <el-tab-pane label="论文稿件" name="thesis">
+            <div class="tab-status">
+              <el-tag :type="thesisStatusMeta(thesisSummary?.status).tag" effect="plain">
+                {{ thesisStatusMeta(thesisSummary?.status).label }}
+              </el-tag>
+              <span>{{ thesisSummary?.description || '尚未提交论文稿件' }}</span>
+              <el-button
+                type="primary"
+                size="small"
+                class="status-action"
+                :disabled="!thesisSubmittable"
+                @click="openThesis"
+              >
+                {{ thesisButtonLabel }}
+              </el-button>
+            </div>
+
+            <el-alert
+              v-if="defenseLocked"
+              type="warning"
+              :closable="false"
+              show-icon
+              class="repo-alert"
+              title="答辩资格审查已通过，论文稿件已锁定，无法再提交新版本。"
+            />
+            <el-alert
+              v-else-if="thesisSummary?.status === 'FINALIZED'"
+              type="success"
+              :closable="false"
+              show-icon
+              class="repo-alert"
+              title="论文已定稿，可前往「答辩申请」提交答辩资格审查。"
+            />
+
+            <el-descriptions v-if="thesisSummary" :column="4" border size="small" class="repo-info">
+              <el-descriptions-item label="版本数">{{ thesisSummary.versionCount }}</el-descriptions-item>
+              <el-descriptions-item label="最新版本">
+                {{ thesisSummary.latestVersion ? `第 ${thesisSummary.latestVersion} 版` : '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="最新查重率">
+                {{ thesisSummary.similarityRate == null ? '—' : thesisSummary.similarityRate + '%' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="定稿版本">
+                {{ thesisSummary.finalVersion ? `第 ${thesisSummary.finalVersion} 版` : '未定稿' }}
+              </el-descriptions-item>
+            </el-descriptions>
+
+            <el-table :data="thesisDrafts" stripe class="review-table" empty-text="还没有提交论文稿件">
+              <el-table-column label="版本" width="78">
+                <template #default="{ row }">第 {{ row.versionNo }} 版</template>
+              </el-table-column>
+              <el-table-column prop="title" label="论文题目" min-width="170" show-overflow-tooltip />
+              <el-table-column prop="fileName" label="文件" min-width="150" show-overflow-tooltip />
+              <el-table-column label="查重率" width="82">
+                <template #default="{ row }">
+                  {{ row.similarityRate == null ? '—' : row.similarityRate + '%' }}
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="116">
+                <template #default="{ row }">
+                  <el-tag :type="thesisStatusMeta(row.status).tag" effect="plain" size="small">
+                    {{ thesisStatusMeta(row.status).label }}
+                  </el-tag>
+                  <el-tag v-if="row.finalized" type="success" effect="dark" size="small" class="final-tag">
+                    定稿
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="导师意见" min-width="160" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.advisorComment || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="提交时间" width="146">
+                <template #default="{ row }">{{ formatDateTime(row.submittedAt) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="126">
+                <template #default="{ row }">
+                  <div class="row-actions">
+                    <el-button link type="primary" @click="handleThesisDownload(row)">下载</el-button>
+                    <el-button
+                      v-if="canFinalize(row)"
+                      link
+                      type="success"
+                      @click="finalizeThesis(row)"
+                    >确认定稿</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <p class="tab-note">
+              稿件按版本留痕；导师审阅通过且查重率不高于 30% 后可确认定稿，定稿后方可申请答辩。
+            </p>
+          </el-tab-pane>
+
+          <el-tab-pane label="答辩申请" name="defense">
+            <div class="tab-status">
+              <el-tag :type="defenseStatusMeta(defenseApplication?.status || 'NOT_APPLIED').tag" effect="plain">
+                {{ defenseStatusMeta(defenseApplication?.status || 'NOT_APPLIED').label }}
+              </el-tag>
+              <span>{{ defenseHint }}</span>
+              <el-button
+                type="primary"
+                size="small"
+                class="status-action"
+                :disabled="!canApplyDefense"
+                @click="openDefense"
+              >
+                {{ defenseButtonLabel }}
+              </el-button>
+            </div>
+
+            <el-descriptions
+              v-if="defenseApplication"
+              :column="2"
+              border
+              size="small"
+              class="repo-info"
+            >
+              <el-descriptions-item label="定稿版本">
+                {{ defenseApplication.thesisVersionNo ? `第 ${defenseApplication.thesisVersionNo} 版` : '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="申请时间">
+                {{ formatDateTime(defenseApplication.appliedAt) }}
+              </el-descriptions-item>
+              <el-descriptions-item label="申请说明" :span="2">
+                {{ defenseApplication.applicationNote || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="导师审核意见" :span="2">
+                {{ defenseApplication.advisorComment || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="答辩时间">
+                {{ formatDateTime(defenseApplication.defenseDate) }}
+              </el-descriptions-item>
+              <el-descriptions-item label="答辩地点">
+                {{ defenseApplication.location || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="答辩委员会">
+                {{ defenseApplication.committee || '—' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="答辩成绩">
+                {{ defenseApplication.score == null ? '—' : defenseApplication.score + ' 分' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="答辩结果">
+                <el-tag
+                  v-if="defenseApplication.result"
+                  :type="defenseResultMeta(defenseApplication.result).tag"
+                  effect="plain"
+                  size="small"
+                >
+                  {{ defenseResultMeta(defenseApplication.result).label }}
+                </el-tag>
+                <span v-else>—</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="答辩评语">
+                {{ defenseApplication.resultComment || '—' }}
+              </el-descriptions-item>
+            </el-descriptions>
+            <el-empty
+              v-else
+              description="论文定稿后即可提交答辩申请，由导师完成资格审查与答辩安排"
+              :image-size="72"
+            />
+            <p class="tab-note">
+              答辩申请需在论文定稿后提交；资格审查通过后论文锁定，答辩完成后可查看成绩与答辩结果。
+            </p>
+          </el-tab-pane>
         </el-tabs>
       </el-card>
     </template>
@@ -589,27 +774,126 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="thesisDialog.visible"
+      title="提交论文稿件"
+      width="560px"
+      @closed="resetThesisForm"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        class="dialog-alert"
+        title="每次提交生成新版本；PDF / DOCX / ZIP，单文件不超过 20MB。"
+      />
+      <el-form label-position="top">
+        <el-form-item label="论文题目" required>
+          <el-input v-model="thesisForm.title" maxlength="200" show-word-limit />
+        </el-form-item>
+        <el-form-item label="版本说明">
+          <el-input
+            v-model="thesisForm.note"
+            type="textarea"
+            :rows="3"
+            maxlength="1000"
+            show-word-limit
+            placeholder="例如：补充系统测试章节，按导师意见完善需求分析。"
+          />
+        </el-form-item>
+        <el-form-item label="查重率（%）">
+          <el-input-number
+            v-model="thesisForm.similarityRate"
+            :min="0"
+            :max="100"
+            controls-position="right"
+          />
+          <span class="muted weekly-week-hint">定稿要求查重率不高于 30%</span>
+        </el-form-item>
+        <el-form-item label="稿件文件" required>
+          <el-upload
+            v-model:file-list="thesisForm.fileList"
+            class="upload-block"
+            drag
+            :auto-upload="false"
+            :limit="1"
+            accept=".pdf,.docx,.zip"
+            :on-exceed="handleExceed"
+            :on-change="handleThesisFileChange"
+          >
+            <div class="el-upload__text">将论文稿件拖到此处，或<em>点击选择</em></div>
+            <template #tip>
+              <div class="el-upload__tip">支持 PDF / DOCX / ZIP，单文件不超过 20MB。</div>
+            </template>
+          </el-upload>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="thesisDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="thesisSubmitting" @click="submitThesis">
+          提交稿件
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="defenseDialog.visible"
+      :title="defenseApplication?.status === 'RETURNED' ? '修改并重新申请答辩' : '申请答辩'"
+      width="520px"
+      @closed="resetDefenseForm"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        class="dialog-alert"
+        title="申请将提交给导师进行资格审查；通过后论文锁定并等待答辩安排。"
+      />
+      <el-form label-position="top">
+        <el-form-item label="申请说明">
+          <el-input
+            v-model="defenseForm.applicationNote"
+            type="textarea"
+            :rows="4"
+            maxlength="1000"
+            show-word-limit
+            placeholder="可填写答辩准备情况、论文完成情况或需要说明的事项。"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="defenseDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="defenseSubmitting" @click="submitDefense">
+          提交申请
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api/http'
-import { downloadArtifact } from '../api/files'
+import { downloadArtifact, downloadThesisDraft } from '../api/files'
 import { clearSession, getStoredUser, roleLabel } from '../auth/session'
 import {
   artifactStatusMeta,
+  defenseResultMeta,
+  defenseStatusMeta,
   designResultMeta,
   formatDateTime,
   repoStatusMeta,
   stepStatusMeta,
+  thesisStatusMeta,
   weeklyStatusMeta
 } from '../utils/status'
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'zip', 'png', 'jpg', 'jpeg']
+const THESIS_EXTENSIONS = ['pdf', 'docx', 'zip']
 
 const MATERIAL_TYPES = [
   { type: 'REQUIREMENT', label: '需求文档', rule: 'PDF / DOCX / ZIP，或外部文档链接' },
@@ -648,6 +932,26 @@ const repoBindingBusy = ref(false)
 const repoSyncing = ref(false)
 const manualSubmitting = ref(false)
 
+const thesisDialog = reactive({ visible: false })
+const thesisForm = reactive({
+  title: '',
+  note: '',
+  similarityRate: null,
+  fileList: []
+})
+const thesisSubmitting = ref(false)
+
+const defenseDialog = reactive({ visible: false })
+const defenseForm = reactive({ applicationNote: '' })
+const defenseSubmitting = ref(false)
+
+const projectInfo = computed(() => project.value?.projectInfo || null)
+const thesisDrafts = computed(() => project.value?.thesisDrafts || [])
+const thesisSummary = computed(() => project.value?.thesisSummary || null)
+const defenseApplication = computed(() => project.value?.defenseApplication || null)
+const defenseLocked = computed(() => (
+  ['APPROVED', 'COMPLETED'].includes(defenseApplication.value?.status)
+))
 const artifacts = computed(() => project.value?.artifacts || [])
 const designReviews = computed(() => project.value?.designReviews || [])
 const weeklyReports = computed(() => project.value?.weeklyReports || [])
@@ -676,6 +980,69 @@ const materialsReady = computed(() => {
   const prototype = latestByType.value.PROTOTYPE
   return requirement?.status === 'APPROVED' && prototype?.status === 'APPROVED'
 })
+
+const thesisSubmittable = computed(() => {
+  if (defenseLocked.value) return false
+  const status = thesisSummary.value?.status
+  if (status === 'IN_REVIEW') return false
+  if (status === 'FINALIZED') return defenseApplication.value?.status === 'RETURNED'
+  return true
+})
+
+const thesisButtonLabel = computed(() => {
+  if (defenseLocked.value) return '稿件已锁定'
+  if (thesisSummary.value?.status === 'IN_REVIEW') return '等待导师审阅'
+  if (thesisSummary.value?.status === 'FINALIZED') {
+    return defenseApplication.value?.status === 'RETURNED' ? '提交修订版本' : '论文已定稿'
+  }
+  return thesisDrafts.value.length ? '提交新版本' : '提交论文稿件'
+})
+
+const canApplyDefense = computed(() => (
+  thesisSummary.value?.status === 'FINALIZED'
+  && (!defenseApplication.value || defenseApplication.value.status === 'RETURNED')
+))
+
+const defenseButtonLabel = computed(() => {
+  switch (defenseApplication.value?.status) {
+    case 'SUBMITTED':
+      return '等待资格审查'
+    case 'APPROVED':
+      return '等待答辩安排'
+    case 'COMPLETED':
+      return '答辩已完成'
+    case 'RETURNED':
+      return '修改并重新申请'
+    default:
+      return '申请答辩'
+  }
+})
+
+const defenseHint = computed(() => {
+  const application = defenseApplication.value
+  if (!application) return '论文定稿后可申请答辩'
+  switch (application.status) {
+    case 'SUBMITTED':
+      return '申请已提交，等待导师资格审查'
+    case 'APPROVED':
+      return '资格审查已通过，等待答辩安排与结果录入'
+    case 'RETURNED':
+      return '申请已退回，请按导师意见修改后重新提交'
+    case 'COMPLETED':
+      return '答辩已完成，可查看成绩与答辩结果'
+    default:
+      return ''
+  }
+})
+
+function canFinalize(row) {
+  return row
+    && row.status === 'APPROVED'
+    && !row.finalized
+    && row.similarityRate != null
+    && row.similarityRate <= 30
+    && !defenseLocked.value
+}
 
 function stepOf(key) {
   return project.value?.steps?.find((step) => step.key === key)
@@ -952,6 +1319,126 @@ async function saveManualCount() {
   }
 }
 
+function openThesis() {
+  resetThesisForm()
+  thesisForm.title = project.value?.title || ''
+  thesisDialog.visible = true
+}
+
+function resetThesisForm() {
+  thesisForm.title = ''
+  thesisForm.note = ''
+  thesisForm.similarityRate = null
+  thesisForm.fileList = []
+  thesisSubmitting.value = false
+}
+
+function handleThesisFileChange(uploadFile) {
+  const raw = uploadFile.raw
+  if (!raw) return
+  const dot = raw.name.lastIndexOf('.')
+  const extension = dot < 0 ? '' : raw.name.slice(dot + 1).toLowerCase()
+  if (!THESIS_EXTENSIONS.includes(extension)) {
+    ElMessage.warning('论文稿件仅支持 PDF、DOCX、ZIP 文件')
+    thesisForm.fileList = []
+    return
+  }
+  if (raw.size > MAX_UPLOAD_BYTES) {
+    ElMessage.warning('文件大小不能超过 20MB')
+    thesisForm.fileList = []
+  }
+}
+
+async function submitThesis() {
+  const title = thesisForm.title.trim()
+  if (!title) {
+    ElMessage.warning('请填写论文题目')
+    return
+  }
+  if (thesisForm.fileList.length === 0) {
+    ElMessage.warning('请选择论文稿件文件')
+    return
+  }
+
+  const data = new FormData()
+  data.append('title', title)
+  if (thesisForm.note.trim()) {
+    data.append('note', thesisForm.note.trim())
+  }
+  if (thesisForm.similarityRate !== null && thesisForm.similarityRate !== undefined) {
+    data.append('similarityRate', thesisForm.similarityRate)
+  }
+  data.append('file', thesisForm.fileList[0].raw)
+
+  thesisSubmitting.value = true
+  try {
+    await http.post('/student/thesis-drafts', data, { timeout: 60000 })
+    ElMessage.success('论文稿件已提交，等待导师审阅')
+    thesisDialog.visible = false
+    activeTab.value = 'thesis'
+    await loadProject()
+  } catch (error) {
+    ElMessage.error(error.message || '论文稿件提交失败')
+  } finally {
+    thesisSubmitting.value = false
+  }
+}
+
+async function finalizeThesis(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认将第 ${row.versionNo} 版确认为论文定稿？定稿后可申请答辩。`,
+      '确认定稿',
+      { confirmButtonText: '确认定稿', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await http.post(`/student/thesis-drafts/${row.id}/finalize`)
+    ElMessage.success('论文已定稿，可提交答辩申请')
+    await loadProject()
+  } catch (error) {
+    ElMessage.error(error.message || '定稿失败')
+  }
+}
+
+async function handleThesisDownload(row) {
+  try {
+    await downloadThesisDraft(row.id, row.fileName)
+  } catch (error) {
+    ElMessage.error(error.message || '论文稿件下载失败')
+  }
+}
+
+function openDefense() {
+  resetDefenseForm()
+  defenseForm.applicationNote = defenseApplication.value?.applicationNote || ''
+  defenseDialog.visible = true
+}
+
+function resetDefenseForm() {
+  defenseForm.applicationNote = ''
+  defenseSubmitting.value = false
+}
+
+async function submitDefense() {
+  defenseSubmitting.value = true
+  try {
+    await http.post('/student/defense-application', {
+      applicationNote: defenseForm.applicationNote.trim()
+    })
+    ElMessage.success('答辩申请已提交，等待导师资格审查')
+    defenseDialog.visible = false
+    activeTab.value = 'defense'
+    await loadProject()
+  } catch (error) {
+    ElMessage.error(error.message || '答辩申请提交失败')
+  } finally {
+    defenseSubmitting.value = false
+  }
+}
+
 async function handleDownload(row) {
   try {
     await downloadArtifact(row.id, row.fileName)
@@ -1107,6 +1594,20 @@ onMounted(loadProject)
 
 .review-table {
   margin-top: 14px;
+}
+
+.project-info {
+  margin-top: 2px;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.final-tag {
+  margin-left: 4px;
 }
 
 .dialog-alert {

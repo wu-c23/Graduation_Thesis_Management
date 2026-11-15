@@ -5,14 +5,21 @@ import com.example.thesis.common.ApiResponse;
 import com.example.thesis.dto.AdvisorStudentsResponse;
 import com.example.thesis.dto.ArtifactReviewRequest;
 import com.example.thesis.dto.ArtifactView;
+import com.example.thesis.dto.DefenseApplicationView;
+import com.example.thesis.dto.DefenseResultRequest;
+import com.example.thesis.dto.DefenseReviewRequest;
 import com.example.thesis.dto.DesignReviewRequest;
 import com.example.thesis.dto.DesignReviewView;
 import com.example.thesis.dto.StudentProjectResponse;
+import com.example.thesis.dto.ThesisDraftReviewRequest;
+import com.example.thesis.dto.ThesisDraftView;
 import com.example.thesis.dto.WeeklyReportReviewRequest;
 import com.example.thesis.dto.WeeklyReportView;
 import com.example.thesis.service.ArtifactService;
+import com.example.thesis.service.DefenseApplicationService;
 import com.example.thesis.service.DesignReviewService;
 import com.example.thesis.service.ProjectProgressService;
+import com.example.thesis.service.ThesisDraftService;
 import com.example.thesis.service.WeeklyReportService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -34,17 +41,23 @@ public class AdvisorController {
     private final ArtifactService artifactService;
     private final DesignReviewService designReviewService;
     private final WeeklyReportService weeklyReportService;
+    private final ThesisDraftService thesisDraftService;
+    private final DefenseApplicationService defenseApplicationService;
 
     public AdvisorController(
             ProjectProgressService projectProgressService,
             ArtifactService artifactService,
             DesignReviewService designReviewService,
-            WeeklyReportService weeklyReportService
+            WeeklyReportService weeklyReportService,
+            ThesisDraftService thesisDraftService,
+            DefenseApplicationService defenseApplicationService
     ) {
         this.projectProgressService = projectProgressService;
         this.artifactService = artifactService;
         this.designReviewService = designReviewService;
         this.weeklyReportService = weeklyReportService;
+        this.thesisDraftService = thesisDraftService;
+        this.defenseApplicationService = defenseApplicationService;
     }
 
     @GetMapping("/students")
@@ -98,5 +111,53 @@ public class AdvisorController {
     ) {
         return ApiResponse.ok(weeklyReportService.review(
                 AuthContext.get(request).id(), reportId, reviewRequest));
+    }
+
+    @GetMapping("/projects/{projectId}/thesis-drafts")
+    public ApiResponse<List<ThesisDraftView>> thesisDrafts(
+            @PathVariable Long projectId,
+            HttpServletRequest request
+    ) {
+        return ApiResponse.ok(thesisDraftService.listForAdvisor(
+                AuthContext.get(request).id(), projectId));
+    }
+
+    @PostMapping("/thesis-drafts/{draftId}/review")
+    public ApiResponse<ThesisDraftView> reviewThesisDraft(
+            @PathVariable Long draftId,
+            @Valid @RequestBody ThesisDraftReviewRequest reviewRequest,
+            HttpServletRequest request
+    ) {
+        return ApiResponse.ok(thesisDraftService.review(
+                AuthContext.get(request).id(), draftId, reviewRequest));
+    }
+
+    @GetMapping("/projects/{projectId}/defense-application")
+    public ApiResponse<DefenseApplicationView> defenseApplication(
+            @PathVariable Long projectId,
+            HttpServletRequest request
+    ) {
+        return ApiResponse.ok(defenseApplicationService.getForAdvisor(
+                AuthContext.get(request).id(), projectId));
+    }
+
+    @PostMapping("/defense-applications/{applicationId}/review")
+    public ApiResponse<DefenseApplicationView> reviewDefenseApplication(
+            @PathVariable Long applicationId,
+            @Valid @RequestBody DefenseReviewRequest reviewRequest,
+            HttpServletRequest request
+    ) {
+        return ApiResponse.ok(defenseApplicationService.review(
+                AuthContext.get(request).id(), applicationId, reviewRequest));
+    }
+
+    @PostMapping("/defense-applications/{applicationId}/result")
+    public ApiResponse<DefenseApplicationView> recordDefenseResult(
+            @PathVariable Long applicationId,
+            @Valid @RequestBody DefenseResultRequest resultRequest,
+            HttpServletRequest request
+    ) {
+        return ApiResponse.ok(defenseApplicationService.recordResult(
+                AuthContext.get(request).id(), applicationId, resultRequest));
     }
 }

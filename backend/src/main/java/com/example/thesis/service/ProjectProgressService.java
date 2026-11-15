@@ -4,27 +4,35 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.thesis.common.ApiException;
 import com.example.thesis.dto.AdvisorStudentView;
 import com.example.thesis.dto.AdvisorStudentsResponse;
+import com.example.thesis.dto.DefenseApplicationView;
+import com.example.thesis.dto.ProjectInfoView;
 import com.example.thesis.dto.RepoBindingView;
 import com.example.thesis.dto.StepStatus;
 import com.example.thesis.dto.StudentProjectResponse;
+import com.example.thesis.dto.ThesisDraftView;
 import com.example.thesis.dto.UserView;
 import com.example.thesis.dto.WeeklyReportView;
 import com.example.thesis.entity.Artifact;
+import com.example.thesis.entity.DefenseApplication;
 import com.example.thesis.entity.DesignReview;
 import com.example.thesis.entity.Project;
 import com.example.thesis.entity.RepoBinding;
+import com.example.thesis.entity.ThesisDraft;
 import com.example.thesis.entity.User;
 import com.example.thesis.entity.WeeklyReport;
 import com.example.thesis.mapper.ArtifactMapper;
+import com.example.thesis.mapper.DefenseApplicationMapper;
 import com.example.thesis.mapper.DesignReviewMapper;
 import com.example.thesis.mapper.ProjectMapper;
 import com.example.thesis.mapper.RepoBindingMapper;
+import com.example.thesis.mapper.ThesisDraftMapper;
 import com.example.thesis.mapper.UserMapper;
 import com.example.thesis.mapper.WeeklyReportMapper;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,10 +64,14 @@ public class ProjectProgressService {
     private final DesignReviewMapper designReviewMapper;
     private final WeeklyReportMapper weeklyReportMapper;
     private final RepoBindingMapper repoBindingMapper;
+    private final ThesisDraftMapper thesisDraftMapper;
+    private final DefenseApplicationMapper defenseApplicationMapper;
     private final ArtifactService artifactService;
     private final DesignReviewService designReviewService;
     private final WeeklyReportService weeklyReportService;
     private final RepoBindingService repoBindingService;
+    private final ThesisDraftService thesisDraftService;
+    private final DefenseApplicationService defenseApplicationService;
 
     public ProjectProgressService(
             ProjectMapper projectMapper,
@@ -68,10 +80,14 @@ public class ProjectProgressService {
             DesignReviewMapper designReviewMapper,
             WeeklyReportMapper weeklyReportMapper,
             RepoBindingMapper repoBindingMapper,
+            ThesisDraftMapper thesisDraftMapper,
+            DefenseApplicationMapper defenseApplicationMapper,
             ArtifactService artifactService,
             DesignReviewService designReviewService,
             WeeklyReportService weeklyReportService,
-            RepoBindingService repoBindingService
+            RepoBindingService repoBindingService,
+            ThesisDraftService thesisDraftService,
+            DefenseApplicationService defenseApplicationService
     ) {
         this.projectMapper = projectMapper;
         this.userMapper = userMapper;
@@ -79,10 +95,14 @@ public class ProjectProgressService {
         this.designReviewMapper = designReviewMapper;
         this.weeklyReportMapper = weeklyReportMapper;
         this.repoBindingMapper = repoBindingMapper;
+        this.thesisDraftMapper = thesisDraftMapper;
+        this.defenseApplicationMapper = defenseApplicationMapper;
         this.artifactService = artifactService;
         this.designReviewService = designReviewService;
         this.weeklyReportService = weeklyReportService;
         this.repoBindingService = repoBindingService;
+        this.thesisDraftService = thesisDraftService;
+        this.defenseApplicationService = defenseApplicationService;
     }
 
     public StudentProjectResponse getStudentProject(Long studentId) {
@@ -100,7 +120,7 @@ public class ProjectProgressService {
                 .eq(Project::getAdvisorId, advisorId)
                 .orderByAsc(Project::getId));
         if (projects.isEmpty()) {
-            return new AdvisorStudentsResponse(0, 0, 0, 0, 0, 0, List.of());
+            return new AdvisorStudentsResponse(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, List.of());
         }
 
         Set<Long> studentIds = projects.stream()
@@ -121,6 +141,13 @@ public class ProjectProgressService {
         List<RepoBinding> allBindings = repoBindingMapper.selectList(
                 new LambdaQueryWrapper<RepoBinding>()
                         .in(RepoBinding::getProjectId, projectIds));
+        List<ThesisDraft> allThesisDrafts = thesisDraftMapper.selectList(
+                new LambdaQueryWrapper<ThesisDraft>()
+                        .in(ThesisDraft::getProjectId, projectIds)
+                        .orderByDesc(ThesisDraft::getVersionNo));
+        List<DefenseApplication> allDefenseApplications = defenseApplicationMapper.selectList(
+                new LambdaQueryWrapper<DefenseApplication>()
+                        .in(DefenseApplication::getProjectId, projectIds));
 
         Map<Long, Long> pendingByProject = allArtifacts.stream()
                 .filter(artifact -> ArtifactService.STATUS_SUBMITTED.equals(artifact.getStatus()))
@@ -128,8 +155,27 @@ public class ProjectProgressService {
         Map<Long, Long> pendingWeeklyByProject = allWeeklyReports.stream()
                 .filter(report -> WeeklyReportService.STATUS_SUBMITTED.equals(report.getStatus()))
                 .collect(Collectors.groupingBy(WeeklyReport::getProjectId, Collectors.counting()));
+        Map<Long, Long> pendingThesisByProject = allThesisDrafts.stream()
+                .filter(draft -> ThesisDraftService.STATUS_SUBMITTED.equals(draft.getStatus()))
+                .collect(Collectors.groupingBy(ThesisDraft::getProjectId, Collectors.counting()));
+        Map<Long, Long> pendingDefenseByProject = allDefenseApplications.stream()
+                .filter(application -> DefenseApplicationService.STATUS_SUBMITTED.equals(
+                        application.getStatus()))
+                .collect(Collectors.groupingBy(DefenseApplication::getProjectId, Collectors.counting()));
 
-        // 最近动态取材料提交、周报提交、设计评审、仓库同步四类时间中的最大值。
+        Map<Long, List<ThesisDraft>> draftsByProject = allThesisDrafts.stream()
+                .sorted(Comparator.comparing(ThesisDraft::getVersionNo).reversed())
+                .collect(Collectors.groupingBy(ThesisDraft::getProjectId));
+        Map<Long, DefenseApplication> defenseByProject = new HashMap<>();
+        for (DefenseApplication application : allDefenseApplications) {
+            defenseByProject.merge(
+                    application.getProjectId(),
+                    application,
+                    (left, right) -> left.getId() >= right.getId() ? left : right
+            );
+        }
+
+        // 最近动态取材料提交、周报提交、设计评审、仓库同步、论文与答辩节点中的最大值。
         Map<Long, LocalDateTime> lastActiveByProject = new HashMap<>();
         allArtifacts.forEach(artifact -> mergeLastActive(
                 lastActiveByProject, artifact.getProjectId(), artifact.getSubmittedAt()));
@@ -139,10 +185,21 @@ public class ProjectProgressService {
                 lastActiveByProject, review.getProjectId(), review.getReviewedAt()));
         allBindings.forEach(binding -> mergeLastActive(
                 lastActiveByProject, binding.getProjectId(), binding.getLastSyncAt()));
+        allThesisDrafts.forEach(draft -> {
+            mergeLastActive(lastActiveByProject, draft.getProjectId(), draft.getSubmittedAt());
+            mergeLastActive(lastActiveByProject, draft.getProjectId(), draft.getReviewedAt());
+        });
+        allDefenseApplications.forEach(application -> {
+            mergeLastActive(lastActiveByProject, application.getProjectId(), application.getAppliedAt());
+            mergeLastActive(lastActiveByProject, application.getProjectId(), application.getReviewedAt());
+            mergeLastActive(lastActiveByProject, application.getProjectId(), application.getCompletedAt());
+        });
 
         List<AdvisorStudentView> views = new ArrayList<>();
         int completedStudents = 0;
         int pendingStudents = 0;
+        int thesisFinalizedStudents = 0;
+        int defenseCompletedStudents = 0;
         int totalCompletedSteps = 0;
         for (Project project : projects) {
             List<StepStatus> steps = buildSteps(project.getId());
@@ -150,16 +207,63 @@ public class ProjectProgressService {
             int current = currentStep(steps);
             boolean allCompleted = completed == steps.size();
             long pending = pendingByProject.getOrDefault(project.getId(), 0L)
-                    + pendingWeeklyByProject.getOrDefault(project.getId(), 0L);
+                    + pendingWeeklyByProject.getOrDefault(project.getId(), 0L)
+                    + pendingThesisByProject.getOrDefault(project.getId(), 0L)
+                    + pendingDefenseByProject.getOrDefault(project.getId(), 0L);
             User student = students.get(project.getStudentId());
             String currentStage = allCompleted ? "全部完成" : steps.get(current - 1).title();
             String currentStatus = allCompleted ? STATUS_COMPLETED : steps.get(current - 1).status();
+
+            List<ThesisDraft> projectDrafts = draftsByProject.getOrDefault(project.getId(), List.of());
+            ThesisDraft latestDraft = projectDrafts.isEmpty() ? null : projectDrafts.get(0);
+            ThesisDraft finalDraft = projectDrafts.stream()
+                    .filter(draft -> Boolean.TRUE.equals(draft.getFinalFlag()))
+                    .findFirst()
+                    .orElse(null);
+            boolean thesisFinalized = finalDraft != null;
+            String thesisStatus;
+            String thesisStatusLabel;
+            if (thesisFinalized) {
+                thesisStatus = "FINALIZED";
+                thesisStatusLabel = "已定稿";
+            } else if (latestDraft == null) {
+                thesisStatus = "NOT_STARTED";
+                thesisStatusLabel = "未提交";
+            } else {
+                thesisStatus = switch (latestDraft.getStatus() == null ? "" : latestDraft.getStatus()) {
+                    case ThesisDraftService.STATUS_SUBMITTED -> "IN_REVIEW";
+                    case ThesisDraftService.STATUS_APPROVED -> "APPROVED";
+                    case ThesisDraftService.STATUS_RETURNED -> "RETURNED";
+                    default -> "NOT_STARTED";
+                };
+                thesisStatusLabel = switch (thesisStatus) {
+                    case "IN_REVIEW" -> "待审阅";
+                    case "APPROVED" -> "待定稿";
+                    case "RETURNED" -> "已退回";
+                    default -> "未提交";
+                };
+            }
+
+            DefenseApplication application = defenseByProject.get(project.getId());
+            String defenseStatus = application == null
+                    ? "NOT_APPLIED"
+                    : application.getStatus();
+            String defenseStatusLabel = application == null
+                    ? "未申请"
+                    : DefenseApplicationView.from(application, null).label();
 
             if (allCompleted) {
                 completedStudents++;
             }
             if (pending > 0) {
                 pendingStudents++;
+            }
+            if (thesisFinalized) {
+                thesisFinalizedStudents++;
+            }
+            if (application != null
+                    && DefenseApplicationService.STATUS_COMPLETED.equals(application.getStatus())) {
+                defenseCompletedStudents++;
             }
             totalCompletedSteps += completed;
 
@@ -175,7 +279,15 @@ public class ProjectProgressService {
                     currentStatus,
                     pending,
                     lastActiveByProject.get(project.getId()),
-                    steps
+                    steps,
+                    thesisStatus,
+                    thesisStatusLabel,
+                    latestDraft == null ? null : latestDraft.getVersionNo(),
+                    latestDraft == null ? null : latestDraft.getSimilarityRate(),
+                    thesisFinalized,
+                    defenseStatus,
+                    defenseStatusLabel,
+                    application == null ? null : application.getScore()
             ));
         }
 
@@ -185,6 +297,13 @@ public class ProjectProgressService {
         long pendingWeeklyCount = allWeeklyReports.stream()
                 .filter(report -> WeeklyReportService.STATUS_SUBMITTED.equals(report.getStatus()))
                 .count();
+        long pendingThesisCount = allThesisDrafts.stream()
+                .filter(draft -> ThesisDraftService.STATUS_SUBMITTED.equals(draft.getStatus()))
+                .count();
+        long pendingDefenseCount = allDefenseApplications.stream()
+                .filter(application -> DefenseApplicationService.STATUS_SUBMITTED.equals(
+                        application.getStatus()))
+                .count();
         int averageCompletionRate = (int) Math.round(
                 totalCompletedSteps * 100.0 / (views.size() * 6.0));
 
@@ -192,8 +311,12 @@ public class ProjectProgressService {
                 views.size(),
                 pendingArtifactCount,
                 pendingWeeklyCount,
+                pendingThesisCount,
+                pendingDefenseCount,
                 completedStudents,
                 pendingStudents,
+                thesisFinalizedStudents,
+                defenseCompletedStudents,
                 averageCompletionRate,
                 views
         );
@@ -225,6 +348,7 @@ public class ProjectProgressService {
         return new StudentProjectResponse(
                 project.getId(),
                 project.getTitle(),
+                ProjectInfoView.from(project),
                 UserView.from(student),
                 UserView.from(advisor),
                 completed,
@@ -234,7 +358,10 @@ public class ProjectProgressService {
                 artifactService.listByProject(project.getId()),
                 weeklyReportService.listByProject(project.getId()),
                 designReviewService.listByProject(project.getId()),
-                repoBindingService.getForProject(project.getId())
+                repoBindingService.getForProject(project.getId()),
+                thesisDraftService.listByProject(project.getId()),
+                thesisDraftService.summary(project.getId()),
+                defenseApplicationService.getByProject(project.getId())
         );
     }
 

@@ -30,6 +30,27 @@ export const REPO_STATUS_META = {
   NOT_SYNCED: { label: '未同步', tag: 'info' }
 }
 
+export const THESIS_STATUS_META = {
+  NOT_STARTED: { label: '未提交', tag: 'info' },
+  IN_REVIEW: { label: '待审阅', tag: 'warning' },
+  APPROVED: { label: '待定稿', tag: 'warning' },
+  RETURNED: { label: '已退回', tag: 'danger' },
+  FINALIZED: { label: '已定稿', tag: 'success' }
+}
+
+export const DEFENSE_STATUS_META = {
+  NOT_APPLIED: { label: '未申请', tag: 'info' },
+  SUBMITTED: { label: '待审核', tag: 'warning' },
+  APPROVED: { label: '资格审查通过', tag: 'success' },
+  RETURNED: { label: '已退回', tag: 'danger' },
+  COMPLETED: { label: '答辩已完成', tag: 'success' }
+}
+
+export const DEFENSE_RESULT_META = {
+  PASS: { label: '答辩通过', tag: 'success' },
+  FAIL: { label: '答辩未通过', tag: 'danger' }
+}
+
 export function stepStatusMeta(status) {
   return STEP_STATUS_META[status] || STEP_STATUS_META.NOT_STARTED
 }
@@ -48,6 +69,19 @@ export function weeklyStatusMeta(status) {
 
 export function repoStatusMeta(status) {
   return REPO_STATUS_META[status] || { label: status || '未同步', tag: 'info' }
+}
+
+export function thesisStatusMeta(status) {
+  return THESIS_STATUS_META[status] || { label: status || '未提交', tag: 'info' }
+}
+
+export function defenseStatusMeta(status) {
+  const key = status || 'NOT_APPLIED'
+  return DEFENSE_STATUS_META[key] || { label: key, tag: 'info' }
+}
+
+export function defenseResultMeta(result) {
+  return DEFENSE_RESULT_META[result] || { label: result || '—', tag: 'info' }
 }
 
 export function formatDateTime(value) {
