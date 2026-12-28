@@ -13,6 +13,7 @@ import com.example.thesis.entity.ThesisDraft;
 import com.example.thesis.mapper.DefenseApplicationMapper;
 import com.example.thesis.mapper.ProjectMapper;
 import com.example.thesis.mapper.ThesisDraftMapper;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -210,6 +211,9 @@ public class ThesisDraftService {
 
         try {
             thesisDraftMapper.insert(draft);
+        } catch (DataIntegrityViolationException exception) {
+            deleteQuietly(uploadRoot.resolve(storedPath));
+            throw ApiException.badRequest("论文稿件版本冲突，请刷新后重试");
         } catch (RuntimeException exception) {
             deleteQuietly(uploadRoot.resolve(storedPath));
             throw exception;
@@ -241,11 +245,21 @@ public class ThesisDraftService {
         if (request.score() != null && (request.score() < 0 || request.score() > 100)) {
             throw ApiException.badRequest("评分必须在 0–100 之间");
         }
+        LocalDateTime reviewedAt = LocalDateTime.now();
+        int updated = thesisDraftMapper.update(null, new LambdaUpdateWrapper<ThesisDraft>()
+                .eq(ThesisDraft::getId, draft.getId())
+                .eq(ThesisDraft::getStatus, STATUS_SUBMITTED)
+                .set(ThesisDraft::getStatus, status)
+                .set(ThesisDraft::getAdvisorComment, comment)
+                .set(ThesisDraft::getScore, request.score())
+                .set(ThesisDraft::getReviewedAt, reviewedAt));
+        if (updated == 0) {
+            throw ApiException.badRequest("该论文稿件已审阅，请勿重复操作");
+        }
         draft.setStatus(status);
         draft.setAdvisorComment(comment);
         draft.setScore(request.score());
-        draft.setReviewedAt(LocalDateTime.now());
-        thesisDraftMapper.updateById(draft);
+        draft.setReviewedAt(reviewedAt);
         return ThesisDraftView.from(draft);
     }
 
@@ -260,6 +274,10 @@ public class ThesisDraftService {
             throw ApiException.forbidden("无权操作该论文稿件");
         }
         ensureThesisEditable(project.getId());
+        List<ThesisDraft> drafts = drafts(project.getId());
+        if (drafts.isEmpty() || !Objects.equals(drafts.get(0).getId(), draft.getId())) {
+            throw ApiException.badRequest("只有最新版本的已通过稿件可以定稿");
+        }
         if (!STATUS_APPROVED.equals(draft.getStatus())) {
             throw ApiException.badRequest("只有导师审阅通过的版本可以定稿");
         }
@@ -269,11 +287,19 @@ public class ThesisDraftService {
         if (draft.getSimilarityRate() > MAX_SIMILARITY_FOR_FINAL) {
             throw ApiException.badRequest("查重率需不高于 30% 才能定稿");
         }
+        int finalized = thesisDraftMapper.update(null, new LambdaUpdateWrapper<ThesisDraft>()
+                .eq(ThesisDraft::getId, draft.getId())
+                .eq(ThesisDraft::getStatus, STATUS_APPROVED)
+                .eq(ThesisDraft::getFinalFlag, false)
+                .set(ThesisDraft::getFinalFlag, true));
+        if (finalized == 0) {
+            throw ApiException.badRequest("该稿件状态已变化，请刷新后重试");
+        }
         thesisDraftMapper.update(null, new LambdaUpdateWrapper<ThesisDraft>()
                 .eq(ThesisDraft::getProjectId, project.getId())
+                .ne(ThesisDraft::getId, draft.getId())
                 .set(ThesisDraft::getFinalFlag, false));
         draft.setFinalFlag(true);
-        thesisDraftMapper.updateById(draft);
         return ThesisDraftView.from(draft);
     }
 
@@ -309,9 +335,14 @@ public class ThesisDraftService {
                 new LambdaQueryWrapper<DefenseApplication>()
                         .eq(DefenseApplication::getProjectId, projectId)
                         .last("LIMIT 1"));
-        if (application != null && ("APPROVED".equals(application.getStatus())
-                || "COMPLETED".equals(application.getStatus()))) {
-            throw ApiException.badRequest("答辩资格审查已通过，论文稿件已锁定");
+        if (application != null) {
+            if ("SUBMITTED".equals(application.getStatus())) {
+                throw ApiException.badRequest("答辩申请审核中，论文稿件已锁定");
+            }
+            if ("APPROVED".equals(application.getStatus())
+                    || "COMPLETED".equals(application.getStatus())) {
+                throw ApiException.badRequest("答辩资格审查已通过，论文稿件已锁定");
+            }
         }
     }
 

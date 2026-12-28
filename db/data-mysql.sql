@@ -4,7 +4,8 @@ USE thesis_platform;
 INSERT INTO sys_user (id, username, password_hash, real_name, role) VALUES
 (1, 'stu001', '$2b$10$TGJuZlTcc4.6SZP/6tevzepENGEd.fKQB4ePo8T0aykucgfpxUFdi', '张同学', 'STUDENT'),
 (2, 'stu002', '$2b$10$TGJuZlTcc4.6SZP/6tevzepENGEd.fKQB4ePo8T0aykucgfpxUFdi', '李同学', 'STUDENT'),
-(3, 'tea001', '$2b$10$TGJuZlTcc4.6SZP/6tevzepENGEd.fKQB4ePo8T0aykucgfpxUFdi', '王老师', 'ADVISOR')
+(3, 'tea001', '$2b$10$TGJuZlTcc4.6SZP/6tevzepENGEd.fKQB4ePo8T0aykucgfpxUFdi', '王老师', 'ADVISOR'),
+(100, 'admin', '$2b$10$TGJuZlTcc4.6SZP/6tevzepENGEd.fKQB4ePo8T0aykucgfpxUFdi', '系统管理员', 'ADMIN')
 ON DUPLICATE KEY UPDATE
     username = VALUES(username),
     password_hash = VALUES(password_hash),

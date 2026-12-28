@@ -10,6 +10,7 @@ import com.example.thesis.entity.Project;
 import com.example.thesis.entity.WeeklyReport;
 import com.example.thesis.mapper.ProjectMapper;
 import com.example.thesis.mapper.WeeklyReportMapper;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,7 +73,11 @@ public class WeeklyReportService {
             report.setContent(content);
             report.setStatus(STATUS_SUBMITTED);
             report.setSubmittedAt(now);
-            weeklyReportMapper.insert(report);
+            try {
+                weeklyReportMapper.insert(report);
+            } catch (DataIntegrityViolationException exception) {
+                throw ApiException.badRequest("该周周报已存在，请刷新后重试");
+            }
             return WeeklyReportView.from(report);
         }
 
@@ -83,13 +88,17 @@ public class WeeklyReportService {
             throw ApiException.badRequest("第 " + request.weekNo() + " 周周报已批阅，无需重复提交");
         }
 
-        weeklyReportMapper.update(null, new LambdaUpdateWrapper<WeeklyReport>()
+        int updated = weeklyReportMapper.update(null, new LambdaUpdateWrapper<WeeklyReport>()
                 .eq(WeeklyReport::getId, existing.getId())
+                .eq(WeeklyReport::getStatus, STATUS_RETURNED)
                 .set(WeeklyReport::getContent, content)
                 .set(WeeklyReport::getStatus, STATUS_SUBMITTED)
                 .set(WeeklyReport::getComment, null)
                 .set(WeeklyReport::getSubmittedAt, now)
                 .set(WeeklyReport::getReviewedAt, null));
+        if (updated == 0) {
+            throw ApiException.badRequest("周报状态已变化，请刷新后重试");
+        }
         existing.setContent(content);
         existing.setStatus(STATUS_SUBMITTED);
         existing.setComment(null);
@@ -126,11 +135,15 @@ public class WeeklyReportService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        weeklyReportMapper.update(null, new LambdaUpdateWrapper<WeeklyReport>()
+        int updated = weeklyReportMapper.update(null, new LambdaUpdateWrapper<WeeklyReport>()
                 .eq(WeeklyReport::getId, report.getId())
+                .eq(WeeklyReport::getStatus, STATUS_SUBMITTED)
                 .set(WeeklyReport::getStatus, status)
                 .set(WeeklyReport::getComment, comment)
                 .set(WeeklyReport::getReviewedAt, now));
+        if (updated == 0) {
+            throw ApiException.badRequest("该周报已批阅，请勿重复操作");
+        }
         report.setStatus(status);
         report.setComment(comment);
         report.setReviewedAt(now);

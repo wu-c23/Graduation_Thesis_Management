@@ -4,9 +4,15 @@ CREATE TABLE IF NOT EXISTS sys_user (
     password_hash VARCHAR(100) NOT NULL,
     real_name VARCHAR(50) NOT NULL,
     role VARCHAR(20) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    token_version INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_sys_user_username UNIQUE (username)
 );
+
+-- v2.0：账号启停与令牌版本（停用、重置密码后旧 JWT 立即失效）
+ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS project (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -23,6 +29,9 @@ CREATE TABLE IF NOT EXISTS project (
     CONSTRAINT fk_project_student FOREIGN KEY (student_id) REFERENCES sys_user (id),
     CONSTRAINT fk_project_advisor FOREIGN KEY (advisor_id) REFERENCES sys_user (id)
 );
+
+-- v2.0：一个学生只允许有一个当前课题
+CREATE UNIQUE INDEX IF NOT EXISTS uk_project_student ON project (student_id);
 
 -- v1.1：补充论文管理所需的课题信息
 ALTER TABLE project ADD COLUMN IF NOT EXISTS major VARCHAR(100);
@@ -69,6 +78,9 @@ CREATE TABLE IF NOT EXISTS design_review (
     CONSTRAINT fk_design_review_project FOREIGN KEY (project_id) REFERENCES project (id),
     CONSTRAINT fk_design_review_reviewer FOREIGN KEY (reviewer_id) REFERENCES sys_user (id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_design_review_project_round
+    ON design_review (project_id, round_no);
 
 CREATE TABLE IF NOT EXISTS weekly_report (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

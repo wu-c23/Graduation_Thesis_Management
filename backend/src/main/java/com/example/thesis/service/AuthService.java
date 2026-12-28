@@ -16,7 +16,7 @@ import java.util.Set;
 @Service
 public class AuthService {
 
-    private static final Set<String> SUPPORTED_ROLES = Set.of("STUDENT", "ADVISOR");
+    private static final Set<String> SUPPORTED_ROLES = Set.of("STUDENT", "ADVISOR", "ADMIN");
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -43,6 +43,9 @@ public class AuthService {
         if (!SUPPORTED_ROLES.contains(user.getRole())) {
             throw ApiException.forbidden("当前账号角色不可用");
         }
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw ApiException.forbidden("账号已停用，请联系管理员");
+        }
 
         String token = jwtService.createToken(user);
         return new LoginResponse(token, jwtService.getExpirationSeconds(), UserView.from(user));
@@ -52,6 +55,9 @@ public class AuthService {
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw ApiException.unauthorized("用户不存在，请重新登录");
+        }
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw ApiException.unauthorized("登录状态已失效，请重新登录");
         }
         return UserView.from(user);
     }

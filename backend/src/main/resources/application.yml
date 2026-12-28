@@ -31,6 +31,9 @@ mybatis-plus:
     banner: false
 
 app:
+  cors:
+    # 仅允许本机开发 / 预览端口；线上部署时应改为明确的站点来源。
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:[*],http://127.0.0.1:[*]}
   jwt:
     # 开发默认值仅用于本地演示；生产/答辩部署请通过 JWT_SECRET 环境变量覆盖。
     secret: ${JWT_SECRET:thesis-platform-dev-secret-key-2026-change-me}

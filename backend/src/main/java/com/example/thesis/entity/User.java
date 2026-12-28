@@ -18,6 +18,8 @@ public class User {
     private String passwordHash;
     private String realName;
     private String role;
+    private Boolean enabled;
+    private Integer tokenVersion;
     private LocalDateTime createdAt;
 
     public Long getId() {
@@ -58,6 +60,22 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public Boolean getEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(Boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public Integer getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(Integer tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 
     public LocalDateTime getCreatedAt() {

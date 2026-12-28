@@ -42,13 +42,14 @@ public class JwtService {
                 .claim("username", user.getUsername())
                 .claim("realName", user.getRealName())
                 .claim("role", user.getRole())
+                .claim("tokenVersion", user.getTokenVersion() == null ? 0 : user.getTokenVersion())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }
 
-    public UserView parseToken(String token) {
+    public ParsedToken parseToken(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -58,11 +59,15 @@ public class JwtService {
             String role = claims.get("role", String.class);
             String username = claims.get("username", String.class);
             String realName = claims.get("realName", String.class);
+            Number tokenVersion = claims.get("tokenVersion", Number.class);
             Long userId = Long.valueOf(claims.getSubject());
             if (userId <= 0 || role == null || username == null) {
                 throw new JwtException("JWT 缺少必要声明");
             }
-            return new UserView(userId, username, realName == null ? username : realName, role);
+            return new ParsedToken(
+                    new UserView(userId, username, realName == null ? username : realName, role),
+                    tokenVersion == null ? 0 : tokenVersion.intValue()
+            );
         } catch (NumberFormatException exception) {
             throw new JwtException("JWT 用户标识不合法", exception);
         }
@@ -70,5 +75,8 @@ public class JwtService {
 
     public long getExpirationSeconds() {
         return expirationMinutes * 60;
+    }
+
+    public record ParsedToken(UserView user, int tokenVersion) {
     }
 }

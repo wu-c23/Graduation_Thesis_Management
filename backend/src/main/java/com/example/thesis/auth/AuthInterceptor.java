@@ -2,6 +2,8 @@ package com.example.thesis.auth;
 
 import com.example.thesis.common.ApiResponse;
 import com.example.thesis.dto.UserView;
+import com.example.thesis.entity.User;
+import com.example.thesis.mapper.UserMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,7 +19,9 @@ import java.nio.charset.StandardCharsets;
  * 登录与角色拦截：
  * - /api/student/** 仅允许 STUDENT；
  * - /api/advisor/** 仅允许 ADVISOR；
- * - 其他 /api/** 只要求登录。
+ * - /api/admin/** 仅允许 ADMIN；
+ * - 其他 /api/** 只要求登录；
+ * - 每次请求回查用户启停状态、角色与令牌版本，停用/重置密码后旧 Token 立即失效。
  */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
@@ -26,10 +30,12 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
+    private final UserMapper userMapper;
 
-    public AuthInterceptor(JwtService jwtService, ObjectMapper objectMapper) {
+    public AuthInterceptor(JwtService jwtService, ObjectMapper objectMapper, UserMapper userMapper) {
         this.jwtService = jwtService;
         this.objectMapper = objectMapper;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -52,13 +58,26 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         String token = authorization.substring(BEARER_PREFIX.length()).trim();
         try {
-            UserView user = jwtService.parseToken(token);
+            JwtService.ParsedToken parsed = jwtService.parseToken(token);
+            UserView tokenUser = parsed.user();
+            User account = userMapper.selectById(tokenUser.id());
+            if (account == null || !Boolean.TRUE.equals(account.getEnabled())
+                    || account.getTokenVersion() == null
+                    || parsed.tokenVersion() != account.getTokenVersion()) {
+                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "登录状态已失效，请重新登录");
+                return false;
+            }
+            UserView user = UserView.from(account);
             if (path.startsWith("/api/student/") && !"STUDENT".equals(user.role())) {
                 writeError(response, HttpServletResponse.SC_FORBIDDEN, "当前账号无权访问学生接口");
                 return false;
             }
             if (path.startsWith("/api/advisor/") && !"ADVISOR".equals(user.role())) {
                 writeError(response, HttpServletResponse.SC_FORBIDDEN, "当前账号无权访问导师接口");
+                return false;
+            }
+            if (path.startsWith("/api/admin/") && !"ADMIN".equals(user.role())) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "当前账号无权访问管理员接口");
                 return false;
             }
             AuthContext.set(request, user);

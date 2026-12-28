@@ -87,9 +87,13 @@ class AdvisorOverviewTest {
                 KEY (id) VALUES (?, ?, ?, ?, ?)
                 """, 4L, "tea002", PASSWORD_HASH, "赵老师", "ADVISOR");
         jdbcTemplate.update("""
+                MERGE INTO sys_user (id, username, password_hash, real_name, role)
+                KEY (id) VALUES (?, ?, ?, ?, ?)
+                """, 5L, "stu003", PASSWORD_HASH, "周同学", "STUDENT");
+        jdbcTemplate.update("""
                 MERGE INTO project (id, title, student_id, advisor_id)
                 KEY (id) VALUES (?, ?, ?, ?)
-                """, 3L, "其他导师的课题", 2L, 4L);
+                """, 3L, "其他导师的课题", 5L, 4L);
         jdbcTemplate.update("""
                 MERGE INTO artifact (id, project_id, type, file_name, status, submitted_at)
                 KEY (id) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -107,7 +111,7 @@ class AdvisorOverviewTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.studentCount").value(1))
                 .andExpect(jsonPath("$.data.pendingArtifactCount").value(1))
-                .andExpect(jsonPath("$.data.students[0].studentId").value(2));
+                .andExpect(jsonPath("$.data.students[0].studentId").value(5));
     }
 
     @Test

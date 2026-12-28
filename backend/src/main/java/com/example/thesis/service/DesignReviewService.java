@@ -12,6 +12,7 @@ import com.example.thesis.mapper.ArtifactMapper;
 import com.example.thesis.mapper.DesignReviewMapper;
 import com.example.thesis.mapper.ProjectMapper;
 import com.example.thesis.mapper.UserMapper;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -89,6 +90,18 @@ public class DesignReviewService {
             throw ApiException.badRequest("需求文档与原型均通过后才能进行设计评审");
         }
 
+        DesignReview latest = latestReview(projectId);
+        if (latest != null) {
+            boolean materialsChanged = isAfter(requirement.getReviewedAt(), latest.getReviewedAt())
+                    || isAfter(prototype.getReviewedAt(), latest.getReviewedAt());
+            if (!materialsChanged && RESULT_PASS.equals(latest.getResult())) {
+                throw ApiException.badRequest("设计评审已通过，如需重新评审请先重新提交并通过需求或原型");
+            }
+            if (!materialsChanged && RESULT_RETURN.equals(latest.getResult())) {
+                throw ApiException.badRequest("设计评审已退回，请先修改并重新提交需求或原型");
+            }
+        }
+
         String result = request.result().trim().toUpperCase(Locale.ROOT);
         if (!RESULT_PASS.equals(result) && !RESULT_RETURN.equals(result)) {
             throw ApiException.badRequest("评审结论只能是 PASS 或 RETURN");
@@ -105,7 +118,11 @@ public class DesignReviewService {
         review.setResult(result);
         review.setRoundNo(existingCount == null ? 1 : existingCount.intValue() + 1);
         review.setReviewedAt(LocalDateTime.now());
-        designReviewMapper.insert(review);
+        try {
+            designReviewMapper.insert(review);
+        } catch (DataIntegrityViolationException exception) {
+            throw ApiException.badRequest("设计评审正在处理中，请勿重复提交");
+        }
 
         User advisor = userMapper.selectById(advisorId);
         return DesignReviewView.from(review, advisor == null ? "导师" : advisor.getRealName());
@@ -119,6 +136,19 @@ public class DesignReviewService {
                 .orderByDesc(Artifact::getId)
                 .last("LIMIT 1"));
         return artifacts.isEmpty() ? null : artifacts.get(0);
+    }
+
+    private DesignReview latestReview(Long projectId) {
+        List<DesignReview> reviews = designReviewMapper.selectList(new LambdaQueryWrapper<DesignReview>()
+                .eq(DesignReview::getProjectId, projectId)
+                .orderByDesc(DesignReview::getRoundNo)
+                .orderByDesc(DesignReview::getId)
+                .last("LIMIT 1"));
+        return reviews.isEmpty() ? null : reviews.get(0);
+    }
+
+    private boolean isAfter(LocalDateTime candidate, LocalDateTime reference) {
+        return candidate != null && reference != null && candidate.isAfter(reference);
     }
 
     private String trimToNull(String value) {

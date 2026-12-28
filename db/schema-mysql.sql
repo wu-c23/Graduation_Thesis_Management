@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS sys_user (
     password_hash VARCHAR(100) NOT NULL,
     real_name VARCHAR(50) NOT NULL,
     role VARCHAR(20) NOT NULL,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    token_version INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_sys_user_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -29,6 +31,7 @@ CREATE TABLE IF NOT EXISTS project (
     description VARCHAR(1000) NULL,
     thesis_type VARCHAR(20) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_project_student (student_id),
     CONSTRAINT fk_project_student FOREIGN KEY (student_id) REFERENCES sys_user (id),
     CONSTRAINT fk_project_advisor FOREIGN KEY (advisor_id) REFERENCES sys_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -60,6 +63,7 @@ CREATE TABLE IF NOT EXISTS design_review (
     result VARCHAR(20) NOT NULL,
     round_no INT NOT NULL DEFAULT 1,
     reviewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_design_review_project_round (project_id, round_no),
     CONSTRAINT fk_design_review_project FOREIGN KEY (project_id) REFERENCES project (id),
     CONSTRAINT fk_design_review_reviewer FOREIGN KEY (reviewer_id) REFERENCES sys_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

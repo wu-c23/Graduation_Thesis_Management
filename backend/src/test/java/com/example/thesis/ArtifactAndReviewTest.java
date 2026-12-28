@@ -60,7 +60,7 @@ class ArtifactAndReviewTest {
         jdbcTemplate.update("DELETE FROM design_review");
         jdbcTemplate.update("DELETE FROM artifact");
         jdbcTemplate.update("DELETE FROM project WHERE id = 3");
-        jdbcTemplate.update("DELETE FROM sys_user WHERE id = 4");
+        jdbcTemplate.update("DELETE FROM sys_user WHERE id IN (4, 5)");
         deleteRecursively(Paths.get(uploadDir));
     }
 
@@ -331,9 +331,13 @@ class ArtifactAndReviewTest {
                 KEY (id) VALUES (?, ?, ?, ?, ?)
                 """, 4L, "tea002", PASSWORD_HASH, "赵老师", "ADVISOR");
         jdbcTemplate.update("""
+                MERGE INTO sys_user (id, username, password_hash, real_name, role)
+                KEY (id) VALUES (?, ?, ?, ?, ?)
+                """, 5L, "stu003", PASSWORD_HASH, "周同学", "STUDENT");
+        jdbcTemplate.update("""
                 MERGE INTO project (id, title, student_id, advisor_id)
                 KEY (id) VALUES (?, ?, ?, ?)
-                """, 3L, "其他导师的课题", 2L, 4L);
+                """, 3L, "其他导师的课题", 5L, 4L);
         jdbcTemplate.update("""
                 MERGE INTO artifact (id, project_id, type, status, submitted_at)
                 KEY (id) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)

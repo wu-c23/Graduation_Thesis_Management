@@ -1,6 +1,7 @@
 package com.example.thesis.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.thesis.common.ApiException;
 import com.example.thesis.dto.ArtifactReviewRequest;
 import com.example.thesis.dto.ArtifactView;
@@ -179,11 +180,22 @@ public class ArtifactService {
             throw ApiException.badRequest("退回时必须填写评语");
         }
 
+        LocalDateTime reviewedAt = LocalDateTime.now();
+        int updated = artifactMapper.update(null, new LambdaUpdateWrapper<Artifact>()
+                .eq(Artifact::getId, artifact.getId())
+                .eq(Artifact::getStatus, STATUS_SUBMITTED)
+                .set(Artifact::getStatus, status)
+                .set(Artifact::getFeedback, feedback)
+                .set(Artifact::getScore, request.score())
+                .set(Artifact::getReviewedAt, reviewedAt));
+        if (updated == 0) {
+            // 条件更新保证并发重复审核只有一次成功。
+            throw ApiException.badRequest("该材料已审核，请勿重复操作");
+        }
         artifact.setStatus(status);
         artifact.setFeedback(feedback);
         artifact.setScore(request.score());
-        artifact.setReviewedAt(LocalDateTime.now());
-        artifactMapper.updateById(artifact);
+        artifact.setReviewedAt(reviewedAt);
         return ArtifactView.from(artifact);
     }
 
