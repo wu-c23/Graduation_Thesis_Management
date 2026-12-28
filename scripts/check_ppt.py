@@ -29,8 +29,8 @@ def main():
     prs = Presentation(PPTX)
     errors = []
     slides = []
-    if len(prs.slides) != 13:
-        errors.append(f"expected 13 slides, got {len(prs.slides)}")
+    if len(prs.slides) != 15:
+        errors.append(f"expected 15 slides, got {len(prs.slides)}")
     ratio = prs.slide_width / prs.slide_height
     if abs(ratio - 16 / 9) > 0.005:
         errors.append(f"slide ratio is {ratio:.4f}, expected 16:9")
@@ -40,10 +40,8 @@ def main():
         notes = slide.notes_slide.notes_text_frame.text.strip() if slide.has_notes_slide else ""
         if not notes:
             errors.append(f"slide {idx}: missing speaker notes")
-        if idx <= 11 and not (notes.startswith("【约") and "这一页讲什么" in notes):
-            errors.append(f"slide {idx}: main notes should contain time/topic marker")
-        if idx >= 12 and not notes.startswith("【备用"):
-            errors.append(f"slide {idx}: backup notes should be marked 备用")
+        if not (notes.startswith("【约") and "这一页讲什么" in notes):
+            errors.append(f"slide {idx}: notes should contain time/topic marker")
         if placeholders.search(text):
             errors.append(f"slide {idx}: found placeholder/TODO text: {placeholders.search(text).group(0)}")
         self_tags = []
@@ -68,8 +66,8 @@ def main():
         "pptx": str(PPTX.relative_to(ROOT)),
         "slides": len(prs.slides),
         "aspect": "16:9",
-        "mainSlides": 11,
-        "backupSlides": 2,
+        "mainSlides": 15,
+        "backupSlides": 0,
         "allSlidesHaveNotes": all(item["hasNotes"] for item in slides),
         "notesTotalChars": sum(item["notesChars"] for item in slides),
         "markdownChars": len(md),
