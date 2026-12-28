@@ -12,7 +12,10 @@ import { createRequire } from 'node:module'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BACKEND = path.join(ROOT, 'backend')
 const FRONTEND = path.join(ROOT, 'frontend')
-const SCREENSHOTS = path.join(ROOT, 'docs', 'screenshots')
+// 默认写最终证据目录；verify.ps1 会指定到 backend/target，避免日常验证改动已提交截图。
+const SCREENSHOTS = process.env.E2E_SCREENSHOT_DIR
+  ? path.resolve(process.env.E2E_SCREENSHOT_DIR)
+  : path.join(ROOT, 'docs', 'screenshots')
 const BACKEND_PORT = Number(process.env.E2E_BACKEND_PORT || 18080)
 const FRONTEND_PORT = Number(process.env.E2E_FRONTEND_PORT || 14173)
 const APP_URL = `http://127.0.0.1:${FRONTEND_PORT}`

@@ -118,6 +118,7 @@ python scripts/build_ppt.py
 - 启动独立后端（内存 H2，随机库名）和 Vite **preview** 生产预览，不读写演示库；端口默认 `18080/14173`，可用 `E2E_BACKEND_PORT/E2E_FRONTEND_PORT` 覆盖。
 - 使用真实 Chrome：管理员建导师/学生账号与课题 → 学生登录提交需求 → 导师退回并写评语 → 学生看到原因并重交 → 导师通过 → 学生看到已通过；再验证管理员改派导师、停用账号（旧 Token 401、登录页提示停用）与重新启用后可登录。
 - 新截图写入 `docs/screenshots/v2-*.png`，逐项结果写入 `backend/target/browser-e2e-report.json`（构建产物，不入库）。
+- 直接运行 `browser-e2e.mjs` 会更新 `docs/screenshots/v2-*.png`；`scripts/verify.ps1` 为了不污染已提交证据，默认把验证截图写到 `backend/target/browser-e2e-screenshots/`（可用 `E2E_SCREENSHOT_DIR` 覆盖）。
 
 ### 4.3 最终验证数字（2026-12-28）
 
