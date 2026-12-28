@@ -1,8 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import LoginView from '../views/LoginView.vue'
-import StudentWorkbenchView from '../views/StudentWorkbenchView.vue'
-import AdvisorHomeView from '../views/AdvisorHomeView.vue'
-import { getStoredUser, getToken, roleHome } from '../auth/session'
+import { resolveRouteAccess } from '../utils/access'
+import { getStoredUser, getToken } from '../auth/session'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -11,39 +9,39 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      component: LoginView,
+      component: () => import('../views/LoginView.vue'),
       meta: { title: '登录', guestOnly: true }
     },
     {
       path: '/student',
       name: 'student',
-      component: StudentWorkbenchView,
+      component: () => import('../views/StudentWorkbenchView.vue'),
       meta: { title: '学生工作台', requiresAuth: true, role: 'STUDENT' }
     },
     {
       path: '/advisor',
       name: 'advisor',
-      component: AdvisorHomeView,
+      component: () => import('../views/AdvisorHomeView.vue'),
       meta: { title: '导师工作台', requiresAuth: true, role: 'ADVISOR' }
+    },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('../views/AdminHomeView.vue'),
+      meta: { title: '管理员工作台', requiresAuth: true, role: 'ADMIN' }
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/login'
     }
   ]
 })
 
-router.beforeEach((to) => {
-  const token = getToken()
-  const user = getStoredUser()
-
-  if (to.meta.requiresAuth && !token) {
-    return { path: '/login', query: { redirect: to.fullPath } }
-  }
-  if (to.meta.role && user?.role && user.role !== to.meta.role) {
-    return roleHome(user.role)
-  }
-  if (to.meta.guestOnly && token && user?.role) {
-    return roleHome(user.role)
-  }
-  return true
-})
+router.beforeEach((to) => resolveRouteAccess(to.meta, {
+  token: getToken(),
+  user: getStoredUser(),
+  fullPath: to.fullPath
+}))
 
 router.afterEach((to) => {
   document.title = `${to.meta.title || '首页'} · 毕业论文过程管理平台`

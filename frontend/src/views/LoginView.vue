@@ -12,8 +12,8 @@
           <span v-for="item in flow" :key="item">{{ item }}</span>
         </div>
         <div class="scaffold-note">
-          <strong>学生与导师统一入口</strong>
-          <span>第 5–6 周完成导师总览、全链路联调与交付文档；六步流程与角色隔离均已验证。</span>
+          <strong>学生、导师与管理员统一入口</strong>
+          <span>管理员维护账号与课题归属，学生提交过程材料，导师审核并给出可追溯的结果。</span>
         </div>
       </section>
 
@@ -55,6 +55,7 @@
           <span>演示账号</span>
           <code>stu001 / 123456</code>
           <code>tea001 / 123456</code>
+          <code>admin / 123456</code>
         </div>
 
         <el-divider>开发联调</el-divider>
@@ -116,7 +117,7 @@ async function checkHealth() {
     if (response.code === 0) {
       health.status = 'up'
       health.userCount = response.data.userCount
-      health.message = `后端与数据库正常，已加载 ${response.data.userCount} 个种子用户`
+      health.message = `后端与数据库正常，已加载 ${response.data.userCount} 个本地演示账号`
     } else {
       health.status = 'down'
       health.message = response.message || '后端返回异常'

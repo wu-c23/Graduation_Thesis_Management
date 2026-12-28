@@ -1,19 +1,12 @@
 <template>
   <div class="page-shell" v-loading="loading">
-    <header class="page-header">
-      <div>
-        <h1>学生工作台</h1>
-        <p class="subtitle" v-if="project">
-          {{ project.student.realName }} · {{ project.title }} · 导师：{{ project.advisor.realName }}
-        </p>
-        <p class="subtitle" v-else>正在加载课题信息…</p>
-      </div>
-      <div class="header-actions">
-        <el-tag type="success" effect="plain">{{ roleLabel(user?.role || 'STUDENT') }}</el-tag>
-        <span class="user-name">{{ user?.realName || project?.student.realName || '' }}</span>
-        <el-button @click="handleLogout">退出登录</el-button>
-      </div>
-    </header>
+    <AppHeader
+      title="学生工作台"
+      :subtitle="headerSubtitle"
+      :role="user?.role || 'STUDENT'"
+      :user-name="user?.realName || project?.student?.realName || ''"
+      @logout="handleLogout"
+    />
 
     <el-alert
       v-if="loadError"
@@ -878,7 +871,8 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api/http'
 import { downloadArtifact, downloadThesisDraft } from '../api/files'
-import { clearSession, getStoredUser, roleLabel } from '../auth/session'
+import { clearSession, getStoredUser } from '../auth/session'
+import AppHeader from '../components/AppHeader.vue'
 import {
   artifactStatusMeta,
   defenseResultMeta,
@@ -890,16 +884,18 @@ import {
   thesisStatusMeta,
   weeklyStatusMeta
 } from '../utils/status'
-
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'zip', 'png', 'jpg', 'jpeg']
-const THESIS_EXTENSIONS = ['pdf', 'docx', 'zip']
-
-const MATERIAL_TYPES = [
-  { type: 'REQUIREMENT', label: '需求文档', rule: 'PDF / DOCX / ZIP，或外部文档链接' },
-  { type: 'PROTOTYPE', label: '原型', rule: '图片 / ZIP，或 Axure、Figma、墨刀链接' },
-  { type: 'TEST_REPORT', label: '测试报告', rule: 'PDF / DOCX / ZIP，或测试报告链接；可附测试统计' }
-]
+import {
+  ALLOWED_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+  THESIS_EXTENSIONS,
+  buildMaterialRows,
+  canApplyForDefense,
+  canFinalizeThesis,
+  defenseLockedState,
+  hasApprovedCoreMaterials,
+  isThesisSubmittable,
+  testMetricLabel
+} from '../utils/workbench'
 
 const router = useRouter()
 const user = getStoredUser()
@@ -946,12 +942,13 @@ const defenseForm = reactive({ applicationNote: '' })
 const defenseSubmitting = ref(false)
 
 const projectInfo = computed(() => project.value?.projectInfo || null)
+const headerSubtitle = computed(() => (project.value
+  ? `${project.value.student.realName} · ${project.value.title} · 导师：${project.value.advisor.realName}`
+  : '正在加载课题信息…'))
 const thesisDrafts = computed(() => project.value?.thesisDrafts || [])
 const thesisSummary = computed(() => project.value?.thesisSummary || null)
 const defenseApplication = computed(() => project.value?.defenseApplication || null)
-const defenseLocked = computed(() => (
-  ['APPROVED', 'COMPLETED'].includes(defenseApplication.value?.status)
-))
+const defenseLocked = computed(() => defenseLockedState(defenseApplication.value))
 const artifacts = computed(() => project.value?.artifacts || [])
 const designReviews = computed(() => project.value?.designReviews || [])
 const weeklyReports = computed(() => project.value?.weeklyReports || [])
@@ -960,34 +957,13 @@ const testReports = computed(() => artifacts.value.filter((item) => item.type ==
 const latestTestReport = computed(() => testReports.value[0] || null)
 const testReportRow = computed(() => materialRows.value.find((row) => row.type === 'TEST_REPORT'))
 
-const latestByType = computed(() => {
-  const map = {}
-  for (const artifact of artifacts.value) {
-    if (!map[artifact.type]) {
-      map[artifact.type] = artifact
-    }
-  }
-  return map
-})
+const materialRows = computed(() => buildMaterialRows(artifacts.value))
 
-const materialRows = computed(() => MATERIAL_TYPES.map((item) => ({
-  ...item,
-  latest: latestByType.value[item.type] || null
-})))
+const materialsReady = computed(() => hasApprovedCoreMaterials(artifacts.value))
 
-const materialsReady = computed(() => {
-  const requirement = latestByType.value.REQUIREMENT
-  const prototype = latestByType.value.PROTOTYPE
-  return requirement?.status === 'APPROVED' && prototype?.status === 'APPROVED'
-})
-
-const thesisSubmittable = computed(() => {
-  if (defenseLocked.value) return false
-  const status = thesisSummary.value?.status
-  if (status === 'IN_REVIEW') return false
-  if (status === 'FINALIZED') return defenseApplication.value?.status === 'RETURNED'
-  return true
-})
+const thesisSubmittable = computed(() => (
+  isThesisSubmittable(thesisSummary.value, defenseApplication.value)
+))
 
 const thesisButtonLabel = computed(() => {
   if (defenseLocked.value) return '稿件已锁定'
@@ -999,8 +975,7 @@ const thesisButtonLabel = computed(() => {
 })
 
 const canApplyDefense = computed(() => (
-  thesisSummary.value?.status === 'FINALIZED'
-  && (!defenseApplication.value || defenseApplication.value.status === 'RETURNED')
+  canApplyForDefense(thesisSummary.value, defenseApplication.value)
 ))
 
 const defenseButtonLabel = computed(() => {
@@ -1036,12 +1011,7 @@ const defenseHint = computed(() => {
 })
 
 function canFinalize(row) {
-  return row
-    && row.status === 'APPROVED'
-    && !row.finalized
-    && row.similarityRate != null
-    && row.similarityRate <= 30
-    && !defenseLocked.value
+  return canFinalizeThesis(row, defenseLocked.value)
 }
 
 function stepOf(key) {
@@ -1135,6 +1105,7 @@ function handleFileChange(uploadFile) {
 
 async function submitMaterial() {
   const form = submitForm
+  if (form.submitting) return
   if (form.mode === 'file' && form.fileList.length === 0) {
     ElMessage.warning('请选择要上传的文件')
     return
@@ -1185,21 +1156,6 @@ async function submitMaterial() {
   }
 }
 
-function testMetricLabel(row) {
-  if (!row) return '—'
-  const parts = []
-  if (row.testCaseCount !== null && row.testCaseCount !== undefined) {
-    parts.push(`用例 ${row.testCaseCount}`)
-  }
-  if (row.testPassRate !== null && row.testPassRate !== undefined) {
-    parts.push(`通过率 ${row.testPassRate}%`)
-  }
-  if (row.defectCount !== null && row.defectCount !== undefined) {
-    parts.push(`缺陷 ${row.defectCount}`)
-  }
-  return parts.length ? parts.join(' · ') : '未填写统计'
-}
-
 function openWeekly(row = null) {
   weeklyDialog.visible = true
   weeklyDialog.editing = Boolean(row)
@@ -1223,6 +1179,7 @@ function resetWeeklyForm() {
 }
 
 async function submitWeekly() {
+  if (weeklySubmitting.value) return
   const content = weeklyForm.content.trim()
   if (!content) {
     ElMessage.warning('请填写本周进展')
@@ -1350,6 +1307,7 @@ function handleThesisFileChange(uploadFile) {
 }
 
 async function submitThesis() {
+  if (thesisSubmitting.value) return
   const title = thesisForm.title.trim()
   if (!title) {
     ElMessage.warning('请填写论文题目')
@@ -1423,6 +1381,7 @@ function resetDefenseForm() {
 }
 
 async function submitDefense() {
+  if (defenseSubmitting.value) return
   defenseSubmitting.value = true
   try {
     await http.post('/student/defense-application', {
@@ -1456,17 +1415,6 @@ onMounted(loadProject)
 </script>
 
 <style scoped>
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.user-name {
-  color: #42526a;
-  font-size: 13px;
-}
-
 .card-title {
   font-weight: 650;
 }

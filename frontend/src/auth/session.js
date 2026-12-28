@@ -29,11 +29,13 @@ export function clearSession() {
 export function roleHome(role) {
   if (role === 'ADVISOR') return '/advisor'
   if (role === 'STUDENT') return '/student'
+  if (role === 'ADMIN') return '/admin'
   return '/login'
 }
 
 export function roleLabel(role) {
   if (role === 'ADVISOR') return '导师'
   if (role === 'STUDENT') return '学生'
+  if (role === 'ADMIN') return '管理员'
   return '未知角色'
 }

@@ -1,18 +1,12 @@
 <template>
   <div class="page-shell" v-loading="loading">
-    <header class="page-header">
-      <div>
-        <h1>导师工作台</h1>
-        <p class="subtitle">
-          {{ user?.realName || '导师' }} · 名下学生进度与待处理事项
-        </p>
-      </div>
-      <div class="header-actions">
-        <el-tag type="warning" effect="plain">{{ roleLabel(user?.role || 'ADVISOR') }}</el-tag>
-        <span class="user-name">{{ user?.realName || '' }}</span>
-        <el-button @click="handleLogout">退出登录</el-button>
-      </div>
-    </header>
+    <AppHeader
+      title="导师工作台"
+      :subtitle="`${user?.realName || '导师'} · 名下学生进度与待处理事项`"
+      :role="user?.role || 'ADVISOR'"
+      :user-name="user?.realName || ''"
+      @logout="handleLogout"
+    />
 
     <el-alert
       v-if="loadError"
@@ -807,7 +801,8 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
 import { downloadArtifact, downloadThesisDraft } from '../api/files'
-import { clearSession, getStoredUser, roleLabel } from '../auth/session'
+import { clearSession, getStoredUser } from '../auth/session'
+import AppHeader from '../components/AppHeader.vue'
 import {
   artifactStatusMeta,
   defenseResultMeta,
@@ -819,6 +814,13 @@ import {
   thesisStatusMeta,
   weeklyStatusMeta
 } from '../utils/status'
+import {
+  artifactSourceLabel,
+  filterAdvisorStudents,
+  hasApprovedCoreMaterials,
+  progressPercent,
+  testMetricLabel
+} from '../utils/workbench'
 
 const router = useRouter()
 const user = getStoredUser()
@@ -866,60 +868,16 @@ const keyword = ref('')
 const filterStatus = ref('ALL')
 const sortMode = ref('DEFAULT')
 
-const filteredStudents = computed(() => {
-  const query = keyword.value.trim().toLowerCase()
-  let rows = students.value.filter((row) => {
-    if (query) {
-      const text = `${row.studentName} ${row.username} ${row.title}`.toLowerCase()
-      if (!text.includes(query)) return false
-    }
-    if (filterStatus.value === 'PENDING') return row.pendingCount > 0
-    if (filterStatus.value === 'COMPLETED') return row.completedStepCount === 6
-    if (filterStatus.value === 'IN_PROGRESS') return row.completedStepCount < 6
-    return true
-  })
-  rows = [...rows]
-  if (sortMode.value === 'PROGRESS_DESC') {
-    rows.sort((left, right) => right.completedStepCount - left.completedStepCount)
-  } else if (sortMode.value === 'PENDING_DESC') {
-    rows.sort((left, right) => right.pendingCount - left.pendingCount)
-  }
-  return rows
-})
+const filteredStudents = computed(() => filterAdvisorStudents(students.value, {
+  keyword: keyword.value,
+  filterStatus: filterStatus.value,
+  sortMode: sortMode.value
+}))
 
-const materialsApproved = computed(() => {
-  const artifacts = detail.value?.artifacts || []
-  const latestOf = (type) => artifacts.find((artifact) => artifact.type === type)
-  return latestOf('REQUIREMENT')?.status === 'APPROVED'
-    && latestOf('PROTOTYPE')?.status === 'APPROVED'
-})
+const materialsApproved = computed(() => hasApprovedCoreMaterials(detail.value?.artifacts || []))
 
 function stageTagType(status) {
   return stepStatusMeta(status).tag
-}
-
-function progressPercent(row) {
-  return Math.round((row.completedStepCount || 0) / 6 * 100)
-}
-
-function artifactSourceLabel(row) {
-  if (!row) return '—'
-  return row.fileName || row.externalUrl || '—'
-}
-
-function testMetricLabel(row) {
-  if (!row) return '—'
-  const parts = []
-  if (row.testCaseCount !== null && row.testCaseCount !== undefined) {
-    parts.push(`用例 ${row.testCaseCount}`)
-  }
-  if (row.testPassRate !== null && row.testPassRate !== undefined) {
-    parts.push(`通过率 ${row.testPassRate}%`)
-  }
-  if (row.defectCount !== null && row.defectCount !== undefined) {
-    parts.push(`缺陷 ${row.defectCount}`)
-  }
-  return parts.length ? parts.join(' · ') : '未填写测试统计'
 }
 
 async function loadStudents() {
@@ -981,7 +939,7 @@ function resetArtifactForm() {
 
 async function submitArtifactReview() {
   const row = artifactDialog.row
-  if (!row) return
+  if (!row || artifactSubmitting.value) return
   const feedback = artifactForm.feedback.trim()
   if (artifactDialog.result === 'RETURNED' && !feedback) {
     ElMessage.warning('退回时必须填写评语')
@@ -1006,7 +964,7 @@ async function submitArtifactReview() {
 }
 
 async function submitDesignReview() {
-  if (!currentProjectId.value) return
+  if (!currentProjectId.value || designSubmitting.value) return
   if (designForm.score === null || designForm.score === undefined) {
     ElMessage.warning('请填写设计评审评分')
     return
@@ -1045,7 +1003,7 @@ function resetWeeklyReview() {
 
 async function submitWeeklyReview() {
   const row = weeklyDialog.row
-  if (!row) return
+  if (!row || weeklySubmitting.value) return
   const comment = weeklyForm.comment.trim()
   if (weeklyDialog.status === 'RETURNED' && !comment) {
     ElMessage.warning('退回周报时必须填写批阅意见')
@@ -1086,7 +1044,7 @@ function resetThesisReview() {
 
 async function submitThesisReview() {
   const row = thesisReviewDialog.row
-  if (!row) return
+  if (!row || thesisReviewSubmitting.value) return
   const comment = thesisReviewForm.comment.trim()
   if (thesisReviewDialog.status === 'RETURNED' && !comment) {
     ElMessage.warning('退回论文稿件时必须填写审阅意见')
@@ -1132,7 +1090,7 @@ function resetDefenseReview() {
 
 async function submitDefenseReview() {
   const application = detail.value?.defenseApplication
-  if (!application) return
+  if (!application || defenseReviewSubmitting.value) return
   const comment = defenseReviewForm.comment.trim()
   if (defenseReviewDialog.status === 'RETURNED' && !comment) {
     ElMessage.warning('退回答辩申请时必须填写审核意见')
@@ -1179,7 +1137,7 @@ function resetDefenseResult() {
 
 async function submitDefenseResult() {
   const application = detail.value?.defenseApplication
-  if (!application) return
+  if (!application || defenseResultSubmitting.value) return
   if (!defenseResultForm.defenseDate) {
     ElMessage.warning('请选择答辩时间')
     return
@@ -1234,17 +1192,6 @@ onMounted(loadStudents)
 </script>
 
 <style scoped>
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.user-name {
-  color: #42526a;
-  font-size: 13px;
-}
-
 .stats-row {
   margin-bottom: 18px;
 }
