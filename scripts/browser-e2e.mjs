@@ -385,6 +385,45 @@ async function main() {
     approvedPageText.includes('需求已补充完整，通过。') && approvedPageText.includes('已通过'))
   await screenshot(page, 'v2-student-approved.png')
 
+  // 4.5 AI 论文助手：用本轮新建的普通学生和通用评审建议，真实点击演示模式生成与历史回看
+  await page.locator('.el-tabs__item').filter({ hasText: 'AI 论文助手' }).click()
+  await page.locator('[data-testid="ai-generate"]').waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByText('本地演示模式：规则模板整理', { exact: false }).first()
+    .waitFor({ state: 'visible', timeout: 15000 })
+  const aiInitialText = await page.locator('body').innerText()
+  check('学生端AI论文助手入口与本地演示提示可见',
+    aiInitialText.includes('AI 论文助手') && aiInitialText.includes('本地演示模式：规则模板整理')
+      && aiInitialText.includes('端到端验证课题'))
+  const reviewInput = [
+    '1. 研究目标需要进一步聚焦，明确核心问题。',
+    '2. 对比实验与基线评价不充分，需要补充指标。',
+    '3. 文献综述要说明已有工作与本文贡献的边界。'
+  ].join('\n')
+  const excerptInput = '本课题围绕毕业设计过程管理系统展开，重点研究需求分析、过程留痕与测试验证方法。'
+  await page.locator('[data-testid="ai-review-comments"]').fill(reviewInput)
+  await page.locator('[data-testid="ai-excerpt"]').fill(excerptInput)
+  const filledExcerpt = await page.locator('[data-testid="ai-excerpt"]').inputValue()
+  const filledFeedback = await page.locator('[data-testid="ai-review-comments"]').inputValue()
+  check('学生可直接输入评审建议与论文片段',
+    filledExcerpt === excerptInput && filledFeedback.includes('研究目标') && filledFeedback.includes('文献综述'))
+  await page.locator('[data-testid="ai-generate"]').click()
+  await page.locator('[data-testid="ai-result"]').waitFor({ state: 'visible', timeout: 20000 })
+  const aiResultText = await page.locator('[data-testid="ai-result"]').innerText()
+  const priorityRows = await page.locator('[data-testid="ai-result"] .priority-table .el-table__row').count()
+  check('AI生成结构化改进方案并明示本地演示模式',
+    aiResultText.includes('这不是大模型的润色稿') && aiResultText.includes('总体判断')
+      && aiResultText.includes('优先级改进清单') && aiResultText.includes('逐条回复评审意见')
+      && aiResultText.includes('本人核对清单') && priorityRows >= 3,
+    `priorities=${priorityRows}`)
+  await page.locator('[data-testid="ai-history-item"]').first().waitFor({ state: 'visible', timeout: 15000 })
+  const historyCount = await page.locator('[data-testid="ai-history-item"]').count()
+  check('AI生成后出现可回看的历史记录', historyCount >= 1, `history=${historyCount}`)
+  await screenshot(page, 'v2-ai-assistant.png')
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.locator('.el-tabs__item').filter({ hasText: 'AI 论文助手' }).click()
+  await page.locator('[data-testid="ai-history-item"]').first().waitFor({ state: 'visible', timeout: 15000 })
+  check('刷新页面后AI历史仍保存在当前账号', true)
+
   // 5. 管理员创建第二位导师并改派，原导师立即看不到该学生
   await logoutViaUi(page)
   await loginViaUi(page, 'admin', '123456', '/admin')

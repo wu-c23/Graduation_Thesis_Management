@@ -132,3 +132,21 @@ CREATE TABLE IF NOT EXISTS defense_application (
     CONSTRAINT fk_defense_project FOREIGN KEY (project_id) REFERENCES project (id),
     CONSTRAINT fk_defense_draft FOREIGN KEY (thesis_draft_id) REFERENCES thesis_draft (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2.1：AI 论文改进助手历史记录
+CREATE TABLE IF NOT EXISTS ai_guidance_record (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    student_id BIGINT NOT NULL,
+    mode VARCHAR(30) NOT NULL,
+    review_comments TEXT NULL,
+    excerpt TEXT NULL,
+    goal VARCHAR(300) NULL,
+    advice_json LONGTEXT NOT NULL,
+    provider VARCHAR(50) NOT NULL,
+    model VARCHAR(120) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_ai_guidance_student_created (student_id, created_at),
+    CONSTRAINT fk_ai_guidance_project FOREIGN KEY (project_id) REFERENCES project (id),
+    CONSTRAINT fk_ai_guidance_student FOREIGN KEY (student_id) REFERENCES sys_user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

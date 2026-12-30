@@ -29,8 +29,8 @@ def main():
     prs = Presentation(PPTX)
     errors = []
     slides = []
-    if len(prs.slides) != 15:
-        errors.append(f"expected 15 slides, got {len(prs.slides)}")
+    if len(prs.slides) != 16:
+        errors.append(f"expected 16 slides, got {len(prs.slides)}")
     ratio = prs.slide_width / prs.slide_height
     if abs(ratio - 16 / 9) > 0.005:
         errors.append(f"slide ratio is {ratio:.4f}, expected 16:9")
@@ -66,7 +66,7 @@ def main():
         "pptx": str(PPTX.relative_to(ROOT)),
         "slides": len(prs.slides),
         "aspect": "16:9",
-        "mainSlides": 15,
+        "mainSlides": 16,
         "backupSlides": 0,
         "allSlidesHaveNotes": all(item["hasNotes"] for item in slides),
         "notesTotalChars": sum(item["notesChars"] for item in slides),

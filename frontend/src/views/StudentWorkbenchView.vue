@@ -628,6 +628,15 @@
               答辩申请需在论文定稿后提交；资格审查通过后论文锁定，答辩完成后可查看成绩与答辩结果。
             </p>
           </el-tab-pane>
+
+          <el-tab-pane label="AI 论文助手" name="ai">
+            <AiThesisAssistant
+              :project="project"
+              :drafts="thesisDrafts"
+              :defense-application="defenseApplication"
+              :design-reviews="designReviews"
+            />
+          </el-tab-pane>
         </el-tabs>
       </el-card>
     </template>
@@ -873,6 +882,7 @@ import http from '../api/http'
 import { downloadArtifact, downloadThesisDraft } from '../api/files'
 import { clearSession, getStoredUser } from '../auth/session'
 import AppHeader from '../components/AppHeader.vue'
+import AiThesisAssistant from '../components/AiThesisAssistant.vue'
 import {
   artifactStatusMeta,
   defenseResultMeta,

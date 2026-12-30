@@ -153,3 +153,23 @@ CREATE TABLE IF NOT EXISTS defense_application (
     CONSTRAINT fk_defense_project FOREIGN KEY (project_id) REFERENCES project (id),
     CONSTRAINT fk_defense_draft FOREIGN KEY (thesis_draft_id) REFERENCES thesis_draft (id)
 );
+
+-- v2.1：AI 论文改进助手的历史记录（仅学生本人可查，输入与结构化建议随课题保存）
+CREATE TABLE IF NOT EXISTS ai_guidance_record (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    student_id BIGINT NOT NULL,
+    mode VARCHAR(30) NOT NULL,
+    review_comments TEXT,
+    excerpt TEXT,
+    goal VARCHAR(300),
+    advice_json TEXT NOT NULL,
+    provider VARCHAR(50) NOT NULL,
+    model VARCHAR(120) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_ai_guidance_project FOREIGN KEY (project_id) REFERENCES project (id),
+    CONSTRAINT fk_ai_guidance_student FOREIGN KEY (student_id) REFERENCES sys_user (id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_guidance_student_created
+    ON ai_guidance_record (student_id, created_at);

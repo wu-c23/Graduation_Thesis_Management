@@ -60,6 +60,7 @@ class AdminAndSecurityTest {
 
     @AfterEach
     void cleanUp() throws IOException {
+        jdbcTemplate.update("DELETE FROM ai_guidance_record");
         jdbcTemplate.update("DELETE FROM defense_application");
         jdbcTemplate.update("DELETE FROM thesis_draft");
         jdbcTemplate.update("DELETE FROM repo_binding");

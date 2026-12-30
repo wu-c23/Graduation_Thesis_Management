@@ -27,6 +27,6 @@ class HealthControllerTest {
                 .andExpect(jsonPath("$.data.status").value("UP"))
                 .andExpect(jsonPath("$.data.database").value("UP"))
                 .andExpect(jsonPath("$.data.userCount").value(4))
-                .andExpect(jsonPath("$.data.phase").value("v2.0-admin-hardening"));
+                .andExpect(jsonPath("$.data.phase").value("v2.1-ai-thesis-coach"));
     }
 }

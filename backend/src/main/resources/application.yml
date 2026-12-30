@@ -38,6 +38,13 @@ app:
     # 开发默认值仅用于本地演示；生产/答辩部署请通过 JWT_SECRET 环境变量覆盖。
     secret: ${JWT_SECRET:thesis-platform-dev-secret-key-2026-change-me}
     expiration-minutes: 480
+  ai:
+    # 留空 AI_API_KEY 时使用本地规则演示模式，明确标注不是大模型输出。
+    # 配置兼容 OpenAI Chat Completions 的服务后自动切换为真实大模型。
+    api-key: ${AI_API_KEY:}
+    base-url: ${AI_BASE_URL:https://api.deepseek.com/v1}
+    model: ${AI_MODEL:deepseek-chat}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:45}
   upload:
     # 后端默认从 backend/ 目录启动，因此指向项目根目录的 uploads/
     dir: ${UPLOAD_DIR:../uploads}
